@@ -33,4 +33,8 @@ Other scripts: `bun run typecheck`, `bun run build`.
 - `music.youtube.com` sets `X-Frame-Options: SAMEORIGIN`, so it cannot be embedded. YouTube Music links use standard YouTube video IDs, which are played via the official YouTube IFrame Player API.
 - Browsers block unmuted autoplay, so each tab has a one-time **Tap to enable audio** button. After that gesture, playback stays in sync.
 - Videos that disallow embedding show a fallback link to open the track on YouTube Music plus a skip button.
+- **Audio-only mode** moves the YouTube player off-screen (it stays mounted so playback is not interrupted) and shows album art + controls instead. This intentionally trades YouTube's IFrame API 200×200 visibility requirement for a pure audio UI; switch back to Video mode if playback is throttled.
+- **Theme** defaults to the device preference (light/dark) and can be switched via the sun/moon toggle in the header (Light / Dark / System).
+- **Search** auto-searches 2 seconds after you stop typing (or press Enter immediately); results scroll inside the dialog so the window never overflows.
+- **Seeking** sends a single position update when you release the slider, so other listeners only see the final point.
 - Search uses YouTube's public Innertube endpoint (no API key) and link metadata uses YouTube oEmbed. Both are unofficial/keyless and may need maintenance if YouTube changes them.

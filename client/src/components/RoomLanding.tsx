@@ -1,6 +1,7 @@
 import { ArrowRight, Music2, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { ModeToggle } from '@/components/mode-toggle'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -33,7 +34,10 @@ export function RoomLanding() {
   }
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 px-4 py-10">
+    <main className="relative mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 px-4 py-10">
+      <div className="absolute top-4 right-4">
+        <ModeToggle />
+      </div>
       <div className="text-center">
         <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
           <Music2 className="size-7" />
