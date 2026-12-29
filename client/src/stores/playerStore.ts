@@ -39,17 +39,7 @@ const AUDIO_ONLY_KEY = 'music-in-sync:audio-only'
 let instance: VjsPlayer | null = null
 let currentSongId: string | null = null
 let latestTarget: SyncTarget | null = null
-let programmaticSeek = false
-let programmaticSeekTimer: ReturnType<typeof setTimeout> | null = null
-
-function markProgrammaticSeek(): void {
-  programmaticSeek = true
-  if (programmaticSeekTimer) clearTimeout(programmaticSeekTimer)
-  programmaticSeekTimer = setTimeout(() => {
-    programmaticSeek = false
-    programmaticSeekTimer = null
-  }, 800)
-}
+let pendingSeek: { position: number; until: number } | null = null
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -64,12 +54,24 @@ function applyTarget(): void {
   try {
     const actual = instance.currentTime() ?? 0
     const diff = target.position - actual
-    const threshold = target.isPlaying ? 0.75 : 0.35
+    const threshold = target.isPlaying ? 1.5 : 0.35
     const duration = instance.duration() || 0
-    if (Math.abs(diff) > threshold) {
-      markProgrammaticSeek()
+    const now = Date.now()
+
+    // While a programmatic seek is still settling (YouTube reports stale
+    // positions for ~1s), don't issue another seek unless the server target
+    // moved beyond the threshold.
+    const seekInFlight =
+      pendingSeek !== null &&
+      now < pendingSeek.until &&
+      Math.abs(target.position - pendingSeek.position) <= threshold
+    if (!seekInFlight && Math.abs(diff) > threshold) {
+      pendingSeek = { position: target.position, until: now + 3000 }
       instance.currentTime(Math.max(0, target.position))
     }
+    if (pendingSeek && now >= pendingSeek.until) pendingSeek = null
+    if (pendingSeek && Math.abs(actual - pendingSeek.position) <= threshold) pendingSeek = null
+
     if (target.isPlaying && instance.paused()) {
       void instance.play()
     }
@@ -122,12 +124,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       if (currentSongId) {
         useRoomStore.getState().send({ type: 'track:ended', songId: currentSongId })
       }
-    })
-
-    player.on('seeked', () => {
-      if (programmaticSeek || get().isScrubbing) return
-      const time = instance?.currentTime() ?? 0
-      useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
     })
 
     player.on('error', () => {
@@ -192,6 +188,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
 export function setCurrentSongId(songId: string | null): void {
   currentSongId = songId
+  pendingSeek = null
   usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0 })
   applyTarget()
 }

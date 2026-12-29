@@ -72,7 +72,12 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
       }
     }
     const onPointerUp = () => {
-      if (usePlayerStore.getState().isScrubbing) commitScrub(player.currentTime() ?? 0)
+      if (!usePlayerStore.getState().isScrubbing) return
+      const seekBar = (player as unknown as { seekBar?: { getPercent?: () => number } }).seekBar
+      const percent = typeof seekBar?.getPercent === 'function' ? seekBar.getPercent() : null
+      const duration = player.duration() ?? 0
+      const fromBar = percent !== null && duration > 0 ? percent * duration : null
+      commitScrub(fromBar ?? (player.currentTime() ?? 0))
     }
     dom.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('pointerup', onPointerUp)
