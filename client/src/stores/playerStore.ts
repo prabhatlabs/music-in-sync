@@ -13,6 +13,8 @@ export interface SyncTarget {
   position: number
   /** Identifies one server playback anchor; unchanged across sync ticks. */
   anchorKey: string
+  /** Server unicast sync:correct for this tab: re-apply the anchor now. */
+  force?: boolean
 }
 
 interface PlayerStore {
@@ -29,6 +31,7 @@ interface PlayerStore {
   unlock: () => void
   sync: (target: SyncTarget) => void
   updateTime: () => void
+  report: () => void
   setEmbedError: (code: number | null) => void
   beginScrub: () => void
   updateScrub: (time: number) => void
@@ -41,11 +44,13 @@ const AUDIO_ONLY_KEY = 'music-in-sync:audio-only'
 
 let instance: VjsPlayer | null = null
 let currentSongId: string | null = null
+let loadedVideoId: string | null = null
 let latestTarget: SyncTarget | null = null
 let appliedAnchorKey: string | null = null
 let lastSeekAt = 0
 let lastPlayAt = 0
 let lastPauseAt = 0
+let lastReportAt = 0
 
 // A YouTube seekTo() re-buffers for seconds; while that happens the actual
 // position freezes but the expected position keeps advancing. Seeking again
@@ -69,6 +74,14 @@ const PLAYPAUSE_MIN_INTERVAL_MS = 2_000
 const SEEK_LEAD_S = 0.75
 // YouTube embed errors that block playback outright (others are transient).
 const EMBED_BLOCKED_CODES = new Set([101, 150, 100, 2])
+// Drift reporting: stay silent while healthy; report when off-anchor so
+// the server can targetedly correct this tab. A tech that still reports
+// "seeking" long after our last seek is treated as unstuck for play/pause.
+const REPORT_MIN_INTERVAL_MS = 3_000
+const REPORT_DRIFT_THRESHOLD_S = 1.0
+const SEEKING_STALE_MS = 3_000
+const FORCED_GROSS_PLAYING_S = 6.0
+const FORCED_GROSS_PAUSED_S = 3.0
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -98,10 +111,17 @@ function applyTarget(): void {
     // recovery only, so a buffering stall can never retrigger seeks.
     // A new anchor arriving during the settle window is deferred, not
     // dropped: appliedAnchorKey only advances once it is actually handled.
+    // A forced sync (server unicast after this tab reported gross drift)
+    // re-applies the anchor immediately; gross forced drift even bypasses
+    // the settle window, since the server judged this tab badly off.
+    const forced = target.force === true
+    const forcedGross =
+      forced &&
+      Math.abs(diff) > (target.isPlaying ? FORCED_GROSS_PLAYING_S : FORCED_GROSS_PAUSED_S)
     let shouldSeek = false
     const loaded = instance.readyState() > 0
-    if (!inSettle && !playerSeeking && loaded) {
-      if (isNewAnchor) {
+    if ((!inSettle || forcedGross) && !playerSeeking && loaded) {
+      if (isNewAnchor || forced) {
         const threshold = target.isPlaying ? ANCHOR_THRESHOLD_PLAYING : ANCHOR_THRESHOLD_PAUSED
         shouldSeek = Math.abs(diff) > threshold
         if (!shouldSeek) appliedAnchorKey = target.anchorKey
@@ -123,7 +143,10 @@ function applyTarget(): void {
     // never play() into a known embed-blocked error. (paused() is false
     // during BUFFERING in videojs-youtube, so no play spam while loading.)
     const embedBlocked = state.embedError !== null && EMBED_BLOCKED_CODES.has(state.embedError)
-    if (!playerSeeking && !embedBlocked) {
+    // A tech stuck reporting "seeking" (e.g. a stalled livestream cue) must
+    // not block play/pause forever: ignore it once it's clearly stale.
+    const seekingStale = now - lastSeekAt > SEEKING_STALE_MS
+    if ((!playerSeeking || seekingStale) && !embedBlocked) {
       if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS) {
         lastPlayAt = now
         void instance.play()
@@ -213,6 +236,14 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   sync: (target) => {
     latestTarget = target
+    // Every sync carries the current item's videoId. If it isn't the video
+    // currently loaded, (re)load it first — never apply seeks/plays to the
+    // wrong video. This also covers song changes racing ahead of the
+    // player's prop effect.
+    if (target.videoId && target.videoId !== loadedVideoId) {
+      loadVideo(target.videoId, target.songId)
+      return
+    }
     if (target.songId !== currentSongId) return
     applyTarget()
   },
@@ -224,6 +255,36 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     } catch {
       // ignore
     }
+  },
+
+  report: () => {
+    // Tell the server when this tab is off-anchor (drift or play-state
+    // mismatch) so it can targetedly correct us. Silent while healthy.
+    const now = Date.now()
+    if (!instance || now - lastReportAt < REPORT_MIN_INTERVAL_MS) return
+    if (useRoomStore.getState().status !== 'connected') return
+    const target = latestTarget
+    if (!target?.songId || target.songId !== currentSongId) return
+    if (target.videoId && loadedVideoId && target.videoId !== loadedVideoId) return
+    let position: number
+    let paused: boolean
+    try {
+      position = instance.currentTime() ?? 0
+      paused = instance.paused()
+    } catch {
+      return
+    }
+    const drift = Math.abs(target.position - position)
+    const pausedMismatch = target.isPlaying === paused
+    if (drift <= REPORT_DRIFT_THRESHOLD_S && !pausedMismatch) return
+    lastReportAt = now
+    useRoomStore.getState().send({
+      type: 'sync:report',
+      songId: target.songId,
+      videoId: target.videoId,
+      position,
+      paused,
+    })
   },
 
   setEmbedError: (code) => set({ embedError: code }),
@@ -265,12 +326,34 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 }))
 
-export function setCurrentSongId(songId: string | null): void {
+/**
+ * Single owner of "which video is loaded". Called by the player component
+ * when its videoId/songId props change, and by sync() whenever a sync's
+ * videoId doesn't match what's loaded. Records the ids and, when they
+ * changed, points the player at the new video and resets sync state so
+ * the new item's anchor is applied exactly once.
+ */
+export function loadVideo(videoId: string | null, songId: string | null): void {
+  const changed = videoId !== loadedVideoId || songId !== currentSongId
+  loadedVideoId = videoId
   currentSongId = songId
-  appliedAnchorKey = null
-  lastSeekAt = 0
-  lastPlayAt = 0
-  lastPauseAt = 0
-  usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0 })
+  if (!changed && instance) return
+  if (changed) {
+    appliedAnchorKey = null
+    lastSeekAt = 0
+    lastPlayAt = 0
+    lastPauseAt = 0
+    usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0, drift: 0 })
+  }
+  if (instance && videoId) {
+    try {
+      instance.src({
+        src: `https://www.youtube.com/watch?v=${videoId}`,
+        type: 'video/youtube',
+      })
+    } catch {
+      // ignore — sync will retry on the next tick if still mismatched
+    }
+  }
   applyTarget()
 }

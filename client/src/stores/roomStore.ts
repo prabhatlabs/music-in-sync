@@ -15,6 +15,9 @@ interface RoomStore {
   room: RoomState | null
   clockOffset: number
   rtt: number
+  /** Bumped when the server unicasts sync:correct at this client, so the
+   *  next sync applies the anchor forced (targeted fix for this tab only). */
+  forceSyncNonce: number
   setName: (name: string) => void
   openRoom: (code: string) => void
   closeRoom: () => void
@@ -75,6 +78,14 @@ function handleServerMessage(message: ServerMessage): void {
       if (store.room) {
         useRoomStore.setState({
           room: { ...store.room, playback: message.playback, serverTime: message.serverTime },
+        })
+      }
+      break
+    case 'sync:correct':
+      if (store.room) {
+        useRoomStore.setState({
+          room: { ...store.room, playback: message.playback, serverTime: message.serverTime },
+          forceSyncNonce: useRoomStore.getState().forceSyncNonce + 1,
         })
       }
       break
@@ -152,6 +163,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   room: null,
   clockOffset: 0,
   rtt: 0,
+  forceSyncNonce: 0,
 
   setName: (name) => {
     const trimmed = name.trim().slice(0, 24)

@@ -24,8 +24,8 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
   }
 
   return (
-    <Card className="flex h-full min-h-96 flex-col">
-      <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
+    <Card className="flex h-fit flex-col">
+      <CardHeader className="flex items-center justify-between gap-2 space-y-0">
         <div className="flex items-center gap-2">
           <ListMusic className="size-5 text-primary" />
           <CardTitle className="font-heading">Queue</CardTitle>
@@ -37,7 +37,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
         </Button>
       </CardHeader>
 
-      <CardContent className="flex-1 overflow-hidden px-2 pb-3">
+      <CardContent className="flex-1 overflow-hidden">
         {playlist.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center">
             <p className="text-sm text-muted-foreground">

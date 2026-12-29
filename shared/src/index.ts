@@ -62,10 +62,22 @@ export type ClientMessage =
   | { type: 'playlist:move'; songId: string; toIndex: number }
   | { type: 'track:ended'; songId: string }
   | { type: 'ping'; clientTime: number }
+  /** Client reports its actual playback position so the server can spot
+   *  (and targetedly fix) a client that has drifted from the anchor. */
+  | {
+      type: 'sync:report'
+      songId: string | null
+      videoId: string | null
+      position: number
+      paused: boolean
+    }
 
 export type ServerMessage =
   | { type: 'room:state'; room: RoomState }
   | { type: 'sync:tick'; playback: PlaybackState; serverTime: number }
+  /** Unicast to one client whose report showed it drifted from the anchor:
+   *  re-apply this anchor now (forced), without disturbing other clients. */
+  | { type: 'sync:correct'; playback: PlaybackState; serverTime: number }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; message: string }
 

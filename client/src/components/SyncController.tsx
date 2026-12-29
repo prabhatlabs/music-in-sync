@@ -1,13 +1,15 @@
 import { expectedPosition } from '@music-in-sync/shared'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 
 export function SyncController() {
   const playback = useRoomStore((s) => s.room?.playback)
   const clockOffset = useRoomStore((s) => s.clockOffset)
+  const forceSyncNonce = useRoomStore((s) => s.forceSyncNonce)
   const unlocked = usePlayerStore((s) => s.unlocked)
   const sync = usePlayerStore((s) => s.sync)
+  const lastForcedNonceRef = useRef(0)
 
   useEffect(() => {
     if (!playback) return
@@ -21,17 +23,26 @@ export function SyncController() {
       playback.isPlaying ? 1 : 0,
       playback.updatedBy ?? '',
     ].join('|')
+    // A bumped nonce means the server unicast sync:correct at this tab
+    // (it reported gross drift): force re-application of the anchor once.
+    const force = forceSyncNonce !== lastForcedNonceRef.current
+    if (force) lastForcedNonceRef.current = forceSyncNonce
     sync({
       songId: playback.songId,
       videoId: playback.videoId,
       isPlaying: playback.isPlaying,
       position: expectedPosition(playback, Date.now() + clockOffset),
       anchorKey,
+      force,
     })
-  }, [playback, clockOffset, unlocked, sync])
+  }, [playback, clockOffset, forceSyncNonce, unlocked, sync])
 
   useEffect(() => {
-    const timer = setInterval(() => usePlayerStore.getState().updateTime(), 500)
+    const timer = setInterval(() => {
+      const state = usePlayerStore.getState()
+      state.updateTime()
+      state.report()
+    }, 500)
     return () => clearInterval(timer)
   }, [])
 

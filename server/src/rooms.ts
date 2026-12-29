@@ -22,6 +22,12 @@ interface Connection {
   clientId: string
   name: string
   send: SendFn
+  /** Server-clock ms of this client's last sync report (0 = none). */
+  lastReportAt: number
+  /** Last measured drift (expected − reported) in seconds, or null. */
+  lastDrift: number | null
+  /** Server-clock ms of the last targeted correction sent (rate limit). */
+  lastCorrectAt: number
 }
 
 interface Room {
@@ -36,6 +42,13 @@ interface Room {
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const ROOM_GRACE_MS = 60_000
+// Targeted corrections: at most one unicast per client per interval, and
+// only when the reported drift is gross — routine sub-second drift is the
+// client's own anchor-apply/recovery job. Reports never move the global
+// anchor; they only tell us this one client needs re-syncing.
+const REPORT_CORRECT_MIN_INTERVAL_MS = 5_000
+const REPORT_DRIFT_PLAYING_S = 3.0
+const REPORT_DRIFT_PAUSED_S = 1.5
 
 const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -65,6 +78,13 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('track:ended'), songId: z.string().uuid() }),
   z.object({ type: z.literal('ping'), clientTime: z.number().finite() }),
+  z.object({
+    type: z.literal('sync:report'),
+    songId: z.string().uuid().nullable(),
+    videoId: z.string().regex(VIDEO_ID_PATTERN).nullable(),
+    position: z.number().finite().min(0).max(86400),
+    paused: z.boolean(),
+  }),
 ])
 
 function generateRoomCode(): string {
@@ -138,6 +158,9 @@ export class RoomManager {
       switch (message.type) {
         case 'ping':
           send({ type: 'pong', clientTime: message.clientTime, serverTime: Date.now() })
+          return
+        case 'sync:report':
+          this.handleReport(room, connection, message)
           return
         case 'playback':
           this.handlePlayback(room, connection, message)
@@ -234,10 +257,47 @@ export class RoomManager {
       room.hostId = clientId
     }
 
-    room.connections.set(clientId, { clientId, name: displayName, send })
+    room.connections.set(clientId, {
+      clientId,
+      name: displayName,
+      send,
+      lastReportAt: 0,
+      lastDrift: null,
+      lastCorrectAt: 0,
+    })
     const state = this.snapshot(room)
     send({ type: 'room:state', room: state })
     this.broadcastState(room, clientId)
+  }
+
+  private handleReport(
+    room: Room,
+    connection: Connection,
+    message: Extract<ClientMessage, { type: 'sync:report' }>,
+  ): void {
+    const now = Date.now()
+    connection.lastReportAt = now
+    const playback = room.playback
+    if (!playback.songId) {
+      connection.lastDrift = null
+      return
+    }
+
+    const expected = expectedPosition(playback, now)
+    const drift = expected - message.position
+    connection.lastDrift = drift
+
+    const wrongVideo =
+      message.videoId !== playback.videoId || message.songId !== playback.songId
+    const pausedMismatch = playback.isPlaying === message.paused
+    const driftLimit = playback.isPlaying ? REPORT_DRIFT_PLAYING_S : REPORT_DRIFT_PAUSED_S
+    const grossDrift = Math.abs(drift) > driftLimit
+
+    if (!wrongVideo && !pausedMismatch && !grossDrift) return
+    if (now - connection.lastCorrectAt < REPORT_CORRECT_MIN_INTERVAL_MS) return
+
+    connection.lastCorrectAt = now
+    connection.send({ type: 'sync:correct', playback, serverTime: now })
   }
 
   private handlePlayback(

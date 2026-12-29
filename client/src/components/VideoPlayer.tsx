@@ -1,9 +1,7 @@
 import videojs from 'video.js'
 import 'videojs-youtube'
 import { useEffect, useRef } from 'react'
-import { setCurrentSongId, usePlayerStore } from '@/stores/playerStore'
-
-type VjsPlayer = ReturnType<typeof videojs>
+import { loadVideo, usePlayerStore } from '@/stores/playerStore'
 
 interface VideoPlayerProps {
   videoId: string
@@ -19,8 +17,6 @@ function youtubeSource(videoId: string) {
 
 export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const playerRef = useRef<VjsPlayer | null>(null)
-  const currentVideoIdRef = useRef(videoId)
   const attach = usePlayerStore((s) => s.attach)
 
   useEffect(() => {
@@ -40,7 +36,7 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
 
     const player = videojs(el, {
       techOrder: ['youtube'],
-      sources: [youtubeSource(currentVideoIdRef.current)],
+      sources: [youtubeSource(videoId)],
       ytControls: false,
       // No player chrome: all transport (play/pause/seek/skip) is driven by
       // the room controls below the player, so the Video.js control bar and
@@ -58,9 +54,8 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
         doubleClick: false,
       },
     })
-    playerRef.current = player
     attach(player)
-    setCurrentSongId(songId)
+    loadVideo(videoId, songId)
 
     return () => {
       attach(null)
@@ -70,17 +65,15 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
         // Player may already be gone on remount; clearing below is enough.
       }
       container.replaceChildren()
-      playerRef.current = null
     }
     // The player is created once; song changes go through player.src().
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attach])
 
+  // Keep the loaded video matched to the room's current item. loadVideo
+  // no-ops when the ids are unchanged, and sync() can also trigger it.
   useEffect(() => {
-    if (currentVideoIdRef.current === videoId) return
-    currentVideoIdRef.current = videoId
-    playerRef.current?.src(youtubeSource(videoId))
-    setCurrentSongId(songId)
+    loadVideo(videoId, songId)
   }, [videoId, songId])
 
   // NOTE: no data-vjs-player attribute here. Video.js "ingests" a parent

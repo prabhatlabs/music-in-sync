@@ -111,7 +111,7 @@ export function RoomView() {
 
   return (
     <div className="min-h-svh bg-background">
-      <header className="border-b bg-card/50">
+      <header className="border-b bg-card/50 sticky top-0">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -124,19 +124,18 @@ export function RoomView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void copyInvite()}>
-              {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
-              <span className="font-mono tracking-widest">{roomCode}</span>
-              <span className="text-muted-foreground">{copied ? 'Copied' : 'Invite'}</span>
-            </Button>
-
             <Badge variant={status === 'connected' ? 'secondary' : 'destructive'} className="gap-1.5">
               <Radio className="size-3" />
               {room.members.length} listening
             </Badge>
 
+            <Button variant="outline" size="default" onClick={() => void copyInvite()}>
+              {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
+              <span className="font-mono tracking-widest">{roomCode}</span>
+            </Button>
+
             <Button
-              variant={audioOnly ? 'secondary' : 'ghost'}
+              variant={'outline'}
               size="icon"
               onClick={toggleAudioOnly}
               aria-pressed={audioOnly}
@@ -144,9 +143,11 @@ export function RoomView() {
             >
               {audioOnly ? <Headphones className="size-4" /> : <Video className="size-4" />}
             </Button>
+
             <ModeToggle />
-            <Button variant="ghost" size="icon" onClick={leaveRoom} aria-label="Leave room">
-              <LogOut className="size-4" />
+
+            <Button variant="destructive" size="icon" onClick={leaveRoom} aria-label="Leave room">
+              <LogOut />
             </Button>
           </div>
         </div>
@@ -246,7 +247,7 @@ export function RoomView() {
             )}
           </Card>
 
-          <Card className="space-y-4 p-4">
+          <Card className="p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="truncate font-heading text-xl font-semibold">
@@ -289,8 +290,8 @@ export function RoomView() {
 
             <div className="flex items-center justify-center gap-3">
               <Button
-                size="icon"
-                variant="secondary"
+                size="icon-lg"
+                variant="ghost"
                 aria-label="Previous"
                 disabled={room.playlist.length === 0}
                 onClick={() => send({ type: 'playback', action: 'prev' })}
@@ -298,19 +299,18 @@ export function RoomView() {
                 <SkipBack className="size-5" />
               </Button>
               <Button
-                size="lg"
-                className="w-28"
+                size="icon-lg"
+                className={"size-14 rounded-full"}
                 disabled={room.playlist.length === 0}
                 onClick={() =>
                   send({ type: 'playback', action: playback.isPlaying ? 'pause' : 'play' })
                 }
               >
                 {playback.isPlaying ? <Pause className="size-5" /> : <Play className="size-5" />}
-                {playback.isPlaying ? 'Pause' : 'Play'}
               </Button>
               <Button
-                size="icon"
-                variant="secondary"
+                size="icon-lg"
+                variant="ghost"
                 aria-label="Next"
                 disabled={room.playlist.length === 0}
                 onClick={() => send({ type: 'playback', action: 'next' })}
@@ -318,6 +318,7 @@ export function RoomView() {
                 <SkipForward className="size-5" />
               </Button>
             </div>
+
             <p className="text-center text-xs text-muted-foreground">
               Anyone in this room can control playback and edit the queue.
             </p>
@@ -325,16 +326,16 @@ export function RoomView() {
 
           <Card className="p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">In this room:</span>
+              <span className="text-sm font-medium">In this room({room.members.length}):</span>
               {room.members.map((member) => (
                 <Badge key={member.id} variant="outline" className="gap-1">
-                  {member.isHost && <Crown className="size-3 text-primary" />}
+                  {member.isHost && <Crown className="size-4 text-primary" />}
                   {member.name}
                   {member.id === clientId ? ' (you)' : ''}
                 </Badge>
               ))}
             </div>
-            <Separator className="my-3" />
+            <Separator />
             <p className="text-xs text-muted-foreground">
               Room state lives in server memory only — no accounts, no database, no saved sessions.
             </p>
