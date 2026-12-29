@@ -1,27 +1,21 @@
 import {
-  Check,
   Crown,
   ExternalLink,
   Headphones,
-  Link2,
   Loader2,
-  LogOut,
   Music2,
   Pause,
   Play,
-  Radio,
   SkipBack,
   SkipForward,
-  Video,
   Volume2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
-import { AddSongDialog } from '@/components/AddSongDialog'
-import { CoverImage } from '@/components/CoverImage'
-import { ModeToggle } from '@/components/mode-toggle'
-import { PlaylistPanel } from '@/components/PlaylistPanel'
-import { VideoPlayer } from '@/components/VideoPlayer'
+import { useNavigate } from 'react-router'
+import { AddSongDialog } from '@/components/room/AddSongDialog'
+import { CoverImage } from '@/components/player/CoverImage'
+import { PlaylistPanel } from '@/components/room/PlaylistPanel'
+import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -52,10 +46,9 @@ export function RoomView() {
   const drift = usePlayerStore((s) => s.drift)
   const embedError = usePlayerStore((s) => s.embedError)
   const audioOnly = usePlayerStore((s) => s.audioOnly)
-  const toggleAudioOnly = usePlayerStore((s) => s.toggleAudioOnly)
 
   const [addOpen, setAddOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     // Fallback cleanup if a pointer drag ends without a slider commit.
@@ -79,7 +72,7 @@ export function RoomView() {
         <p className="text-muted-foreground">
           {status === 'disconnected' ? 'Reconnecting to room…' : 'Joining room…'}
         </p>
-        <Button variant="ghost" onClick={closeRoom}>
+        <Button variant="ghost" onClick={() => { closeRoom(); navigate('/') }}>
           Back to home
         </Button>
       </main>
@@ -93,66 +86,8 @@ export function RoomView() {
   const embedBlocked = embedError === 101 || embedError === 150 || embedError === 100 || embedError === 2
   const displayTime = isScrubbing ? scrubTime : currentTime
 
-  async function copyInvite() {
-    try {
-      await navigator.clipboard.writeText(window.location.href)
-      setCopied(true)
-      toast.success('Invite link copied')
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.error('Could not copy the link')
-    }
-  }
-
-  function leaveRoom() {
-    closeRoom()
-    window.history.pushState({}, '', '/')
-  }
-
   return (
-    <div className="min-h-svh bg-background">
-      <header className="border-b bg-card/50 sticky top-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Music2 className="size-5" />
-            </div>
-            <div>
-              <h1 className="font-heading text-lg font-bold leading-tight">Music in Sync</h1>
-              <p className="text-xs text-muted-foreground">Listen together, in real time</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={status === 'connected' ? 'secondary' : 'destructive'} className="gap-1.5">
-              <Radio className="size-3" />
-              {room.members.length} listening
-            </Badge>
-
-            <Button variant="outline" size="default" onClick={() => void copyInvite()}>
-              {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
-              <span className="font-mono tracking-widest">{roomCode}</span>
-            </Button>
-
-            <Button
-              variant={'outline'}
-              size="icon"
-              onClick={toggleAudioOnly}
-              aria-pressed={audioOnly}
-              aria-label={audioOnly ? 'Switch to video mode' : 'Switch to audio only mode'}
-            >
-              {audioOnly ? <Headphones className="size-4" /> : <Video className="size-4" />}
-            </Button>
-
-            <ModeToggle />
-
-            <Button variant="destructive" size="icon" onClick={leaveRoom} aria-label="Leave room">
-              <LogOut />
-            </Button>
-          </div>
-        </div>
-      </header>
-
+    <div className="flex-1">
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
           <Card className="relative overflow-hidden p-0">

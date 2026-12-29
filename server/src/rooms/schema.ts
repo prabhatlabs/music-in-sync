@@ -1,0 +1,39 @@
+import { z } from 'zod'
+import { VIDEO_ID_PATTERN } from '@music-in-sync/shared'
+
+export const clientMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('join'),
+    roomCode: z.string().min(4).max(8),
+    clientId: z.string().min(8).max(64),
+    name: z.string().max(24),
+  }),
+  z.object({
+    type: z.literal('playback'),
+    action: z.enum(['play', 'pause', 'seek', 'next', 'prev']),
+    position: z.number().finite().min(0).max(86400).optional(),
+  }),
+  z.object({
+    type: z.literal('playlist:add'),
+    videoId: z.string().regex(VIDEO_ID_PATTERN),
+    title: z.string().max(200).optional(),
+    artist: z.string().max(120).optional(),
+    thumbnail: z.string().url().optional(),
+    duration: z.string().max(20).nullable().optional(),
+  }),
+  z.object({ type: z.literal('playlist:remove'), songId: z.string().uuid() }),
+  z.object({
+    type: z.literal('playlist:move'),
+    songId: z.string().uuid(),
+    toIndex: z.number().int().min(0).max(1000),
+  }),
+  z.object({ type: z.literal('track:ended'), songId: z.string().uuid() }),
+  z.object({ type: z.literal('ping'), clientTime: z.number().finite() }),
+  z.object({
+    type: z.literal('sync:report'),
+    songId: z.string().uuid().nullable(),
+    videoId: z.string().regex(VIDEO_ID_PATTERN).nullable(),
+    position: z.number().finite().min(0).max(86400),
+    paused: z.boolean(),
+  }),
+])

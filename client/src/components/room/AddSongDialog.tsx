@@ -3,7 +3,7 @@ import { Link2, Loader2, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { CoverImage } from '@/components/CoverImage'
+import { CoverImage } from '@/components/player/CoverImage'
 import {
   Dialog,
   DialogContent,

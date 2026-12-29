@@ -1,11 +1,6 @@
-import type { SearchResult } from '@music-in-sync/shared'
+import type { SearchResult, VideoMetadata } from '@music-in-sync/shared'
 
-export interface VideoMetadata {
-  videoId: string
-  title: string
-  artist: string
-  thumbnail: string
-}
+export type { VideoMetadata }
 
 export async function searchSongs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal })

@@ -6,17 +6,19 @@ import type {
   ServerMessage,
   Song,
 } from '@music-in-sync/shared'
-import { VIDEO_ID_PATTERN, expectedPosition } from '@music-in-sync/shared'
-import { z } from 'zod'
-import { fetchMetadata } from './youtube'
+import { expectedPosition } from '@music-in-sync/shared'
+import { fetchMetadata } from '../youtube'
+import { clientMessageSchema } from './schema'
+import {
+  CODE_ALPHABET,
+  ROOM_GRACE_MS,
+  REPORT_CORRECT_MIN_INTERVAL_MS,
+  REPORT_DRIFT_PLAYING_S,
+  REPORT_DRIFT_PAUSED_S,
+} from './constants'
+import type { SendFn, SocketSession } from './types'
 
-export type SendFn = (message: ServerMessage) => void
-
-export interface SocketSession {
-  roomCode: string | null
-  clientId: string | null
-  send: SendFn
-}
+export type { SendFn, SocketSession } from './types'
 
 interface Connection {
   clientId: string
@@ -39,53 +41,6 @@ interface Room {
   wasPlayingBeforeEmpty: boolean
   emptySince: number | null
 }
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const ROOM_GRACE_MS = 60_000
-// Targeted corrections: at most one unicast per client per interval, and
-// only when the reported drift is gross — routine sub-second drift is the
-// client's own anchor-apply/recovery job. Reports never move the global
-// anchor; they only tell us this one client needs re-syncing.
-const REPORT_CORRECT_MIN_INTERVAL_MS = 5_000
-const REPORT_DRIFT_PLAYING_S = 3.0
-const REPORT_DRIFT_PAUSED_S = 1.5
-
-const clientMessageSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('join'),
-    roomCode: z.string().min(4).max(8),
-    clientId: z.string().min(8).max(64),
-    name: z.string().max(24),
-  }),
-  z.object({
-    type: z.literal('playback'),
-    action: z.enum(['play', 'pause', 'seek', 'next', 'prev']),
-    position: z.number().finite().min(0).max(86400).optional(),
-  }),
-  z.object({
-    type: z.literal('playlist:add'),
-    videoId: z.string().regex(VIDEO_ID_PATTERN),
-    title: z.string().max(200).optional(),
-    artist: z.string().max(120).optional(),
-    thumbnail: z.string().url().optional(),
-    duration: z.string().max(20).nullable().optional(),
-  }),
-  z.object({ type: z.literal('playlist:remove'), songId: z.string().uuid() }),
-  z.object({
-    type: z.literal('playlist:move'),
-    songId: z.string().uuid(),
-    toIndex: z.number().int().min(0).max(1000),
-  }),
-  z.object({ type: z.literal('track:ended'), songId: z.string().uuid() }),
-  z.object({ type: z.literal('ping'), clientTime: z.number().finite() }),
-  z.object({
-    type: z.literal('sync:report'),
-    songId: z.string().uuid().nullable(),
-    videoId: z.string().regex(VIDEO_ID_PATTERN).nullable(),
-    position: z.number().finite().min(0).max(86400),
-    paused: z.boolean(),
-  }),
-])
 
 function generateRoomCode(): string {
   let code = ''

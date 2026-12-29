@@ -91,3 +91,10 @@ export function expectedPosition(
     : 0
   return Math.max(0, playback.position + elapsed)
 }
+
+export interface VideoMetadata {
+  videoId: string
+  title: string
+  artist: string
+  thumbnail: string
+}

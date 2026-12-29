@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, GripVertical, ListMusic, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { CoverImage } from '@/components/CoverImage'
+import { CoverImage } from '@/components/player/CoverImage'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -49,7 +49,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
             </Button>
           </div>
         ) : (
-          <ScrollArea className="h-[calc(100vh-15rem)] min-h-64 pr-2">
+          <ScrollArea className="h-fit pr-2">
             <ol className="space-y-1">
               {playlist.map((song, index) => {
                 const isCurrent = song.id === currentSongId
@@ -81,7 +81,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                       className="size-10 shrink-0 rounded object-cover"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className={`truncate text-sm font-medium ${isCurrent ? 'text-primary' : ''}`}>
+                      <p className={`truncate text-sm font-medium ${isCurrent ? 'font-bold' : ''}`}>
                         {song.title}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">

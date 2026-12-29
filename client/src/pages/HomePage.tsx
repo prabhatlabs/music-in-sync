@@ -1,19 +1,14 @@
 import { ArrowRight, Music2, Users } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { ModeToggle } from '@/components/mode-toggle'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useRoomStore } from '@/stores/roomStore'
 
-function enterRoom(code: string): void {
-  const normalized = code.trim().toUpperCase()
-  window.history.pushState({}, '', `/room/${normalized}`)
-  useRoomStore.getState().openRoom(normalized)
-}
-
-export function RoomLanding() {
+export function HomePage() {
+  const navigate = useNavigate()
   const name = useRoomStore((s) => s.name)
   const setName = useRoomStore((s) => s.setName)
   const [code, setCode] = useState('')
@@ -25,7 +20,8 @@ export function RoomLanding() {
       const res = await fetch('/api/rooms', { method: 'POST' })
       if (!res.ok) throw new Error('Could not create a room.')
       const data = (await res.json()) as { code: string }
-      enterRoom(data.code)
+      useRoomStore.getState().openRoom(data.code)
+      navigate(`/room/${data.code}`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not create a room.')
     } finally {
@@ -33,11 +29,14 @@ export function RoomLanding() {
     }
   }
 
+  function enterRoom(rawCode: string) {
+    const normalized = rawCode.trim().toUpperCase()
+    useRoomStore.getState().openRoom(normalized)
+    navigate(`/room/${normalized}`)
+  }
+
   return (
-    <main className="relative mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 px-4 py-10">
-      <div className="absolute top-4 right-4">
-        <ModeToggle />
-      </div>
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-10">
       <div className="text-center">
         <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
           <Music2 className="size-7" />
