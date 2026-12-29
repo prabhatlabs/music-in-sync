@@ -65,6 +65,13 @@ let seekFallbackKey: string | null = null
  *  because currentTime() still describes the previous video until the tech
  *  has processed the new source. Later ticks seek with fresh values. */
 let suppressNextSeek = false
+/** Last paused-anchor recovery seek issued by updateTime (anti-loop). */
+let lastRecoverySeekAt = 0
+/** Anchor key for which a wrong-source reload was already issued. */
+let wrongSourceReloadKey: string | null = null
+/** When the current source was last (re)loaded; wrong-source checks give the
+ *  tech a grace window after a load before trusting its reported identity. */
+let lastSourceChangeAt = 0
 
 // A YouTube seekTo() re-buffers for seconds; while that happens the actual
 // position freezes but the expected position keeps advancing. Seeking again
@@ -74,8 +81,9 @@ let suppressNextSeek = false
 // seek again -> freeze forever.
 const SEEK_SETTLE_MS = 8_000
 // Same-anchor ticks (1s) never seek for small drift; only a gross miss gets
-// one recovery seek, at most this often.
-const RECOVERY_COOLDOWN_MS = 15_000
+// one recovery seek, at most this often. Aligned with SEEK_SETTLE_MS: the
+// settle window already prevents seek storms, so no extra delay beyond it.
+const RECOVERY_COOLDOWN_MS = 8_000
 const ANCHOR_THRESHOLD_PLAYING = 1.0
 const ANCHOR_THRESHOLD_PAUSED = 0.35
 const RECOVERY_DRIFT_PLAYING = 2.0
@@ -105,6 +113,9 @@ const TRACK_END_EPSILON_S = 1.5
 // How close the local position must be to a paused seek target before this
 // client acks arrival for the seek barrier.
 const SEEK_ARRIVAL_TOLERANCE_S = 0.75
+// Player events within this window of our own play/pause/seek are expected
+// (the anchor acting through us) rather than unexpected local changes.
+const UNEXPECTED_ACTION_WINDOW_MS = 1_500
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -181,7 +192,7 @@ function applyTarget(): void {
     if ((!playerSeeking || seekingStale) && !embedBlocked) {
       if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS) {
         lastPlayAt = now
-        void instance.play()
+        if (!tryTechPlay()) void instance.play()
       } else if (
         !target.isPlaying &&
         !instance.paused() &&
@@ -202,6 +213,69 @@ function applyTarget(): void {
   }
 }
 
+/** Minimal shape of the videojs-youtube tech instance we reach into. The
+ *  player-level src()/play() handoff (middleware timeout, then play queued
+ *  behind a one-time loadstart that a cue may never fire) can lose the play
+ *  call on a source change, leaving the iframe on the old ended video;
+ *  driving the tech directly avoids that layer. */
+interface YoutubeTechLike {
+  isReady_?: boolean
+  isSeeking?: boolean
+  activeVideoId?: string
+  url?: { videoId?: string; listId?: string }
+  source?: { src: string }
+  errorNumber?: number
+  ytPlayer?: {
+    loadVideoById: (opts: { videoId: string }) => void
+    getVideoData?: () => { video_id?: string }
+  }
+  play?: () => void
+}
+
+function getTech(): YoutubeTechLike | null {
+  if (!instance || typeof instance.tech !== 'function') return null
+  try {
+    return instance.tech(true) as unknown as YoutubeTechLike
+  } catch {
+    return null
+  }
+}
+
+function tryTechPlay(): boolean {
+  const tech = getTech()
+  if (!tech || typeof tech.play !== 'function') return false
+  try {
+    if (tech.isSeeking && Date.now() - lastSeekAt > SEEKING_STALE_MS) tech.isSeeking = false
+    tech.play()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Load+play a new video directly on the youtube tech (loadVideoById
+ *  autoplays, unlike the cue path instance.src() takes). Returns false when
+ *  the tech isn't ready or this song's anchor isn't playing — callers fall
+ *  back to instance.src() (cue/standby). */
+function tryDirectLoad(videoId: string, songId: string | null): boolean {
+  const target = latestTarget
+  if (!target?.isPlaying || target.songId !== songId) return false
+  if (!usePlayerStore.getState().unlocked) return false
+  const tech = getTech()
+  if (!tech?.ytPlayer || tech.isReady_ !== true) return false
+  try {
+    delete tech.errorNumber
+    tech.source = { src: `https://www.youtube.com/watch?v=${videoId}` }
+    tech.url = { videoId }
+    tech.ytPlayer.loadVideoById({ videoId })
+    tech.activeVideoId = videoId
+    tech.isSeeking = false
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Report the current track ended (once per song+anchor), letting the
  *  server auto-advance, rewind-pause, or loop per the room settings. */
 function sendTrackEnded(): void {
@@ -210,6 +284,69 @@ function sendTrackEnded(): void {
   if (endedReportedKey === key) return
   endedReportedKey = key
   useRoomStore.getState().send({ type: 'track:ended', songId: currentSongId })
+}
+
+/** Tell the server this tab is off-anchor (drift or play-state mismatch) so
+ *  it can unicast a forced correction. Silent while healthy; `force` bypasses
+ *  the client rate limit for event-driven reports. */
+function sendSyncReport(force: boolean): void {
+  if (!instance) return
+  const now = Date.now()
+  if (!force && now - lastReportAt < REPORT_MIN_INTERVAL_MS) return
+  if (useRoomStore.getState().status !== 'connected') return
+  const target = latestTarget
+  if (!target?.songId || target.songId !== currentSongId) return
+  if (target.videoId && loadedVideoId && target.videoId !== loadedVideoId) return
+  let position: number
+  let paused: boolean
+  try {
+    position = instance.currentTime() ?? 0
+    paused = instance.paused()
+  } catch {
+    return
+  }
+  const drift = Math.abs(target.position - position)
+  const pausedMismatch = target.isPlaying === paused
+  if (drift <= REPORT_DRIFT_THRESHOLD_S && !pausedMismatch) return
+  lastReportAt = now
+  useRoomStore.getState().send({
+    type: 'sync:report',
+    songId: target.songId,
+    videoId: target.videoId,
+    position,
+    paused,
+  })
+}
+
+/** Pull the local player back onto the server anchor after an unexpected
+ *  local play/pause/seek: seek to the expected position if drifted, resume
+ *  playing if the anchor is playing, and report immediately so the server
+ *  can unicast a forced correction as backstop. The anchor always wins over
+ *  local/native player interactions. */
+function resyncToAnchor(): void {
+  const target = latestTarget
+  if (!instance || !target || target.songId !== currentSongId) return
+  try {
+    const actual = instance.currentTime() ?? 0
+    if (Math.abs(actual - target.position) > REPORT_DRIFT_THRESHOLD_S) {
+      lastSeekAt = Date.now()
+      instance.currentTime(
+        Math.max(0, target.position + (target.isPlaying ? SEEK_LEAD_S : 0)),
+      )
+    }
+    const state = usePlayerStore.getState()
+    if (
+      target.isPlaying &&
+      state.unlocked &&
+      !EMBED_BLOCKED_CODES.has(state.embedError ?? -1)
+    ) {
+      lastPlayAt = Date.now()
+      if (!tryTechPlay()) void instance.play()
+    }
+  } catch {
+    // ignore — the updateTime reconciler and server correction remain
+  }
+  sendSyncReport(true)
 }
 
 export const usePlayerStore = create<PlayerStore>((set, get) => ({
@@ -247,10 +384,67 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     player.on('playing', () => {
       // A transient load error must not stick once playback is running.
       set({ embedError: null })
+      suppressNextSeek = false
+    })
+
+    player.on('loadstart', () => {
+      // The tech has begun loading the new source; position reads are fresh.
+      suppressNextSeek = false
     })
 
     player.on('ended', () => {
       sendTrackEnded()
+    })
+
+    // Unexpected local play/pause/seek (native surface toggles, media keys,
+    // error pauses, ...) — anything not caused by the room anchor through
+    // us — resyncs to the anchor immediately instead of waiting for a tick.
+    // Our own actions are tagged via lastPlayAt/lastPauseAt/lastSeekAt.
+    player.on('pause', () => {
+      const target = latestTarget
+      if (!target?.isPlaying || target.songId !== currentSongId) return
+      if (get().isScrubbing) return
+      if (Date.now() - lastPauseAt < UNEXPECTED_ACTION_WINDOW_MS) return
+      if (EMBED_BLOCKED_CODES.has(get().embedError ?? -1)) return
+      try {
+        if (instance?.ended()) return
+        const dur = instance?.duration() ?? 0
+        const pos = instance?.currentTime() ?? 0
+        // At the very end the ended flow owns what happens next.
+        if (Number.isFinite(dur) && dur > 0 && pos >= dur - TRACK_END_EPSILON_S) return
+      } catch {
+        return
+      }
+      resyncToAnchor()
+    })
+
+    player.on('play', () => {
+      const target = latestTarget
+      if (!target || target.isPlaying || target.songId !== currentSongId) return
+      if (get().isScrubbing) return
+      if (Date.now() - lastPlayAt < UNEXPECTED_ACTION_WINDOW_MS) return
+      lastPauseAt = Date.now()
+      try {
+        instance?.pause()
+      } catch {
+        // ignore
+      }
+      sendSyncReport(true)
+    })
+
+    player.on('seeked', () => {
+      const target = latestTarget
+      if (!target?.songId || target.songId !== currentSongId) return
+      if (get().isScrubbing) return
+      if (Date.now() - lastSeekAt < UNEXPECTED_ACTION_WINDOW_MS) return
+      if (EMBED_BLOCKED_CODES.has(get().embedError ?? -1)) return
+      try {
+        const actual = instance?.currentTime() ?? 0
+        if (Math.abs(actual - target.position) <= REPORT_DRIFT_THRESHOLD_S) return
+      } catch {
+        return
+      }
+      resyncToAnchor()
     })
 
     player.on('error', () => {
@@ -298,6 +492,45 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const now = Date.now()
       const embedBlocked = EMBED_BLOCKED_CODES.has(get().embedError ?? -1)
 
+      // Wrong-source check: the iframe may still hold a previous video even
+      // though our bookkeeping (loadedVideoId) says otherwise. Compare
+      // against the tech's ground truth, with a grace window after a load
+      // for the cue/load to land, and reload at most once per anchor.
+      if (
+        target?.songId &&
+        target.songId === currentSongId &&
+        target.videoId &&
+        !embedBlocked &&
+        wrongSourceReloadKey !== target.anchorKey &&
+        now - lastSourceChangeAt > 2_500
+      ) {
+        const tech = getTech()
+        let techVideoId: string | undefined
+        try {
+          techVideoId = tech?.ytPlayer?.getVideoData?.()?.video_id ?? tech?.activeVideoId
+        } catch {
+          techVideoId = tech?.activeVideoId
+        }
+        if (techVideoId && techVideoId !== target.videoId) {
+          wrongSourceReloadKey = target.anchorKey
+          lastSourceChangeAt = now
+          suppressNextSeek = true
+          let loaded = false
+          if (target.isPlaying) loaded = tryDirectLoad(target.videoId, target.songId)
+          if (!loaded) {
+            try {
+              instance.src({
+                src: `https://www.youtube.com/watch?v=${target.videoId}`,
+                type: 'video/youtube',
+              })
+            } catch {
+              // ignore — the server correction remains as backstop
+            }
+          }
+          return
+        }
+      }
+
       if (target?.isPlaying && target.songId === currentSongId) {
         // Near-end fallback for a missed 'ended' event (see
         // TRACK_END_EPSILON_S). The room anchor is authoritative: fire when
@@ -326,9 +559,41 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
           now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS
         ) {
           lastPlayAt = now
-          void instance.play()
+          if (!tryTechPlay()) void instance.play()
         }
       } else if (target && !target.isPlaying && target.songId === currentSongId) {
+        // Obey a paused anchor immediately — the mirror of the play watchdog
+        // above. Pausing to follow the anchor is always safe, so this
+        // bypasses the pause rate-limit (unexpected local plays, or our own
+        // play racing a newer pause anchor, converge within one tick).
+        if (!embedBlocked && !instance.paused()) {
+          lastPauseAt = now
+          try {
+            instance.pause()
+          } catch {
+            // ignore
+          }
+        }
+        // Paused-anchor drift recovery: if a seek to the paused target was
+        // missed or later knocked off, seek back (paused seeks are safe;
+        // rate-limited here to avoid fighting the tech's seek handling).
+        if (
+          get().unlocked &&
+          !embedBlocked &&
+          Number.isFinite(duration) &&
+          duration > 0 &&
+          Math.abs(actual - target.position) > SEEK_ARRIVAL_TOLERANCE_S &&
+          (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS) &&
+          now - lastRecoverySeekAt >= 3_000
+        ) {
+          lastRecoverySeekAt = now
+          lastSeekAt = now
+          try {
+            instance.currentTime(Math.max(0, target.position))
+          } catch {
+            // ignore
+          }
+        }
         // Seek barrier ack: once converged on a paused anchor's position,
         // report arrival (once per anchor; the server only counts acks that
         // match its pending seek). Embed-blocked tabs can never seek/play,
@@ -370,33 +635,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   report: () => {
-    // Tell the server when this tab is off-anchor (drift or play-state
-    // mismatch) so it can targetedly correct us. Silent while healthy.
-    const now = Date.now()
-    if (!instance || now - lastReportAt < REPORT_MIN_INTERVAL_MS) return
-    if (useRoomStore.getState().status !== 'connected') return
-    const target = latestTarget
-    if (!target?.songId || target.songId !== currentSongId) return
-    if (target.videoId && loadedVideoId && target.videoId !== loadedVideoId) return
-    let position: number
-    let paused: boolean
-    try {
-      position = instance.currentTime() ?? 0
-      paused = instance.paused()
-    } catch {
-      return
-    }
-    const drift = Math.abs(target.position - position)
-    const pausedMismatch = target.isPlaying === paused
-    if (drift <= REPORT_DRIFT_THRESHOLD_S && !pausedMismatch) return
-    lastReportAt = now
-    useRoomStore.getState().send({
-      type: 'sync:report',
-      songId: target.songId,
-      videoId: target.videoId,
-      position,
-      paused,
-    })
+    sendSyncReport(false)
   },
 
   setEmbedError: (code) => set({ embedError: code }),
@@ -426,6 +665,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
             // ignore
           }
         }
+        lastPauseAt = Date.now()
         try {
           instance.pause()
         } catch {
@@ -469,13 +709,18 @@ export function loadVideo(videoId: string | null, songId: string | null): void {
   }
   if (instance && videoId) {
     suppressNextSeek = true
-    try {
-      instance.src({
-        src: `https://www.youtube.com/watch?v=${videoId}`,
-        type: 'video/youtube',
-      })
-    } catch {
-      // ignore — sync will retry on the next tick if still mismatched
+    lastSourceChangeAt = Date.now()
+    // Playing anchor for this song: load+play directly on the tech instead
+    // of the cue path (see tryDirectLoad). Paused anchors keep cue/standby.
+    if (!tryDirectLoad(videoId, songId)) {
+      try {
+        instance.src({
+          src: `https://www.youtube.com/watch?v=${videoId}`,
+          type: 'video/youtube',
+        })
+      } catch {
+        // ignore — sync will retry on the next tick if still mismatched
+      }
     }
   }
   applyTarget()

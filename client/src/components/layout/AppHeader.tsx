@@ -57,15 +57,11 @@ export function AppHeader() {
         </div>
 
         <nav className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-            Home
-          </Button>
-
           {showRoomActions && (
             <>
-              <Badge variant={status === 'connected' ? 'secondary' : 'destructive'} className="gap-1.5">
+              <Badge variant={status === 'connected' ? 'success' : 'destructive'} className="gap-1.5">
                 <Radio className="size-3" />
-                {room!.members.length} listening
+                {room!.members.length || '-'}
               </Badge>
 
               <Button variant="outline" size="default" onClick={() => void copyInvite()}>
