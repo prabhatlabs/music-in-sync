@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, GripVertical, ListMusic, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { CoverImage } from '@/components/CoverImage'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -74,7 +75,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                     <span className="w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                       {index + 1}
                     </span>
-                    <img
+                    <CoverImage
                       src={song.thumbnail}
                       alt=""
                       className="size-10 shrink-0 rounded object-cover"

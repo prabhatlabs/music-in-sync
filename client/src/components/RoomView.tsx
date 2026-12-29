@@ -18,6 +18,7 @@ import {
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { AddSongDialog } from '@/components/AddSongDialog'
+import { CoverImage } from '@/components/CoverImage'
 import { ModeToggle } from '@/components/mode-toggle'
 import { PlaylistPanel } from '@/components/PlaylistPanel'
 import { VideoPlayer } from '@/components/VideoPlayer'
@@ -91,7 +92,6 @@ export function RoomView() {
   const inSync = drift < 0.8
   const embedBlocked = embedError === 101 || embedError === 150 || embedError === 100 || embedError === 2
   const displayTime = isScrubbing ? scrubTime : currentTime
-  const cover = currentSong?.thumbnail?.replace(/mqdefault|hqdefault|0\.jpg/, 'hqdefault.jpg')
 
   async function copyInvite() {
     try {
@@ -179,9 +179,9 @@ export function RoomView() {
 
             {audioOnly && (
               <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-card to-muted/60 p-6 text-center">
-                {cover ? (
-                  <img
-                    src={cover}
+                {currentSong ? (
+                  <CoverImage
+                    src={currentSong.thumbnail}
                     alt=""
                     className="size-40 rounded-xl object-cover shadow-lg ring-1 ring-foreground/10 sm:size-48"
                   />

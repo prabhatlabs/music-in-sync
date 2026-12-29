@@ -40,6 +40,7 @@ let instance: VjsPlayer | null = null
 let currentSongId: string | null = null
 let latestTarget: SyncTarget | null = null
 let pendingSeek: { position: number; until: number } | null = null
+let lastSeekAt = 0
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -54,19 +55,31 @@ function applyTarget(): void {
   try {
     const actual = instance.currentTime() ?? 0
     const diff = target.position - actual
-    const threshold = target.isPlaying ? 1.5 : 0.35
+    const threshold = target.isPlaying ? 2.0 : 0.5
     const duration = instance.duration() || 0
     const now = Date.now()
 
-    // While a programmatic seek is still settling (YouTube reports stale
-    // positions for ~1s), don't issue another seek unless the server target
-    // moved beyond the threshold.
+    // The tab that originated a seek must never re-seek from its own broadcast.
+    const roomPlayback = useRoomStore.getState().room?.playback
+    const isOriginator = roomPlayback?.updatedBy === useRoomStore.getState().clientId
+    // After any seek, ignore stale YouTube positions for a few seconds on all tabs.
+    const recentlySeeked = now - lastSeekAt < 4000
+
     const seekInFlight =
       pendingSeek !== null &&
       now < pendingSeek.until &&
       Math.abs(target.position - pendingSeek.position) <= threshold
-    if (!seekInFlight && Math.abs(diff) > threshold) {
+
+    const canSeek =
+      !isOriginator &&
+      !recentlySeeked &&
+      !seekInFlight &&
+      !state.isScrubbing &&
+      Math.abs(diff) > threshold
+
+    if (canSeek) {
       pendingSeek = { position: target.position, until: now + 3000 }
+      lastSeekAt = now
       instance.currentTime(Math.max(0, target.position))
     }
     if (pendingSeek && now >= pendingSeek.until) pendingSeek = null
@@ -173,6 +186,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     set({ isScrubbing: false, scrubTime: time, currentTime: time })
     // Only broadcast a seek that originated from a real user interaction.
     if (wasScrubbing) {
+      lastSeekAt = Date.now()
       useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
     }
   },
@@ -189,6 +203,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 export function setCurrentSongId(songId: string | null): void {
   currentSongId = songId
   pendingSeek = null
+  lastSeekAt = 0
   usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0 })
   applyTarget()
 }

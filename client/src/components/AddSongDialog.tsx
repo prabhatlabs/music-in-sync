@@ -3,6 +3,7 @@ import { Link2, Loader2, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { CoverImage } from '@/components/CoverImage'
 import {
   Dialog,
   DialogContent,
@@ -149,7 +150,7 @@ export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps)
                       key={result.videoId}
                       className="flex items-center gap-3 rounded-md p-2 hover:bg-accent"
                     >
-                      <img
+                      <CoverImage
                         src={result.thumbnail}
                         alt=""
                         className="size-11 shrink-0 rounded object-cover"
