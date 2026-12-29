@@ -10,6 +10,7 @@ export interface SyncTarget {
   videoId: string | null
   isPlaying: boolean
   position: number
+  aggressive?: boolean
 }
 
 interface PlayerStore {
@@ -46,23 +47,33 @@ function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
 }
 
+let aggressiveMode = false
+
 function applyTarget(): void {
   const target = latestTarget
   const state = usePlayerStore.getState()
   if (!instance || !target || !state.unlocked || state.isScrubbing) return
   if (target.songId !== currentSongId) return
 
+  // Ticks (same anchor) only correct gross drift; user actions (new anchor)
+  // correct any difference so seeks propagate across tabs.
+  const aggressive = target.aggressive === true || aggressiveMode
+  const threshold = aggressive
+    ? target.isPlaying
+      ? 2.0
+      : 0.5
+    : target.isPlaying
+      ? 5.0
+      : 1.0
+
   try {
     const actual = instance.currentTime() ?? 0
     const diff = target.position - actual
-    const threshold = target.isPlaying ? 2.0 : 0.5
     const duration = instance.duration() || 0
     const now = Date.now()
 
-    // The tab that originated a seek must never re-seek from its own broadcast.
     const roomPlayback = useRoomStore.getState().room?.playback
     const isOriginator = roomPlayback?.updatedBy === useRoomStore.getState().clientId
-    // After any seek, ignore stale YouTube positions for a few seconds on all tabs.
     const recentlySeeked = now - lastSeekAt < 4000
 
     const seekInFlight =
@@ -162,6 +173,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   sync: (target) => {
     latestTarget = target
+    aggressiveMode = target.aggressive === true
     if (target.songId !== currentSongId) return
     applyTarget()
   },
