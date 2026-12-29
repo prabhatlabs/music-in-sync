@@ -1,0 +1,15 @@
+{
+  "name": "music-in-sync",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "bun run --parallel --filter '*' dev",
+    "build": "bun run --sequential --filter '*' build",
+    "typecheck": "bun run --sequential --filter '*' typecheck"
+  }
+}

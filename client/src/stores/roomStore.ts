@@ -1,0 +1,197 @@
+import type { ClientMessage, RoomState, ServerMessage } from '@music-in-sync/shared'
+import { toast } from 'sonner'
+import { create } from 'zustand'
+
+const CLIENT_ID_KEY = 'music-in-sync:client-id'
+const NAME_KEY = 'music-in-sync:name'
+
+type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'disconnected'
+
+interface RoomStore {
+  clientId: string
+  name: string
+  roomCode: string | null
+  status: ConnectionStatus
+  room: RoomState | null
+  clockOffset: number
+  rtt: number
+  setName: (name: string) => void
+  openRoom: (code: string) => void
+  closeRoom: () => void
+  send: (message: ClientMessage) => void
+}
+
+function getClientId(): string {
+  let id = sessionStorage.getItem(CLIENT_ID_KEY)
+  if (!id) {
+    id = crypto.randomUUID()
+    sessionStorage.setItem(CLIENT_ID_KEY, id)
+  }
+  return id
+}
+
+function getSavedName(): string {
+  return localStorage.getItem(NAME_KEY) ?? ''
+}
+
+let socket: WebSocket | null = null
+let pingTimer: ReturnType<typeof setInterval> | null = null
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+let targetCode: string | null = null
+let retryCount = 0
+
+function clearTimers(): void {
+  if (pingTimer) clearInterval(pingTimer)
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  pingTimer = null
+  reconnectTimer = null
+}
+
+function teardownSocket(): void {
+  if (socket) {
+    const old = socket
+    socket = null
+    old.onopen = null
+    old.onmessage = null
+    old.onclose = null
+    old.onerror = null
+    if (old.readyState === WebSocket.OPEN || old.readyState === WebSocket.CONNECTING) {
+      old.close()
+    }
+  }
+}
+
+function handleServerMessage(message: ServerMessage): void {
+  const store = useRoomStore.getState()
+  switch (message.type) {
+    case 'room:state':
+      useRoomStore.setState({
+        room: message.room,
+        status: 'connected',
+        clockOffset: message.room.serverTime - Date.now(),
+      })
+      break
+    case 'sync:tick':
+      if (store.room) {
+        useRoomStore.setState({
+          room: { ...store.room, playback: message.playback, serverTime: message.serverTime },
+        })
+      }
+      break
+    case 'pong': {
+      const rtt = Date.now() - message.clientTime
+      const measuredOffset = message.serverTime + rtt / 2 - Date.now()
+      const clockOffset =
+        useRoomStore.getState().rtt === 0
+          ? measuredOffset
+          : useRoomStore.getState().clockOffset * 0.7 + measuredOffset * 0.3
+      useRoomStore.setState({ rtt, clockOffset })
+      break
+    }
+    case 'error':
+      toast.error(message.message)
+      break
+  }
+}
+
+function connect(code: string): void {
+  teardownSocket()
+  clearTimers()
+  useRoomStore.setState({ status: 'connecting' })
+
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws`)
+  socket = ws
+
+  ws.onopen = () => {
+    if (targetCode !== code) {
+      ws.close()
+      return
+    }
+    retryCount = 0
+    const { clientId, name } = useRoomStore.getState()
+    ws.send(JSON.stringify({ type: 'join', roomCode: code, clientId, name } satisfies ClientMessage))
+    useRoomStore.setState({ status: 'connected' })
+    pingTimer = setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() } satisfies ClientMessage))
+      }
+    }, 4000)
+  }
+
+  ws.onmessage = (event) => {
+    if (typeof event.data !== 'string') return
+    try {
+      handleServerMessage(JSON.parse(event.data) as ServerMessage)
+    } catch {
+      console.warn('[room] could not parse server message')
+    }
+  }
+
+  ws.onclose = () => {
+    if (targetCode !== code) return
+    clearTimers()
+    useRoomStore.setState({ status: 'disconnected' })
+    const delay = Math.min(1000 * 2 ** retryCount, 8000)
+    retryCount++
+    reconnectTimer = setTimeout(() => {
+      if (targetCode === code) connect(code)
+    }, delay)
+  }
+
+  ws.onerror = () => {
+    ws.close()
+  }
+}
+
+export const useRoomStore = create<RoomStore>((set, get) => ({
+  clientId: getClientId(),
+  name: getSavedName(),
+  roomCode: null,
+  status: 'idle',
+  room: null,
+  clockOffset: 0,
+  rtt: 0,
+
+  setName: (name) => {
+    const trimmed = name.trim().slice(0, 24)
+    localStorage.setItem(NAME_KEY, trimmed)
+    set({ name: trimmed })
+    if (socket?.readyState === WebSocket.OPEN && targetCode) {
+      socket.send(
+        JSON.stringify({
+          type: 'join',
+          roomCode: targetCode,
+          clientId: get().clientId,
+          name: trimmed,
+        } satisfies ClientMessage),
+      )
+    }
+  },
+
+  openRoom: (code) => {
+    const normalized = code.trim().toUpperCase()
+    if (!/^[A-Z0-9]{4,8}$/.test(normalized)) return
+    if (targetCode === normalized && (socket !== null || reconnectTimer !== null)) return
+    targetCode = normalized
+    retryCount = 0
+    set({ roomCode: normalized, room: null, status: 'connecting' })
+    connect(normalized)
+  },
+
+  closeRoom: () => {
+    targetCode = null
+    retryCount = 0
+    clearTimers()
+    teardownSocket()
+    set({ roomCode: null, room: null, status: 'idle', clockOffset: 0, rtt: 0 })
+  },
+
+  send: (message) => {
+    if (socket?.readyState !== WebSocket.OPEN) {
+      toast.error('Not connected to the room yet.')
+      return
+    }
+    socket.send(JSON.stringify(message))
+  },
+}))
