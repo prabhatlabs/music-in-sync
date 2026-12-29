@@ -59,9 +59,16 @@ const SEEK_SETTLE_MS = 8_000
 const RECOVERY_COOLDOWN_MS = 15_000
 const ANCHOR_THRESHOLD_PLAYING = 1.0
 const ANCHOR_THRESHOLD_PAUSED = 0.35
-const RECOVERY_DRIFT_PLAYING = 6.0
+const RECOVERY_DRIFT_PLAYING = 2.0
 const RECOVERY_DRIFT_PAUSED = 2.0
 const PLAYPAUSE_MIN_INTERVAL_MS = 2_000
+// A YouTube seekTo() freezes the actual position while buffering (~1-2s),
+// during which the expected position keeps advancing — landing exactly on
+// the target would leave the tab permanently behind by the freeze length.
+// Lead the seek target by a typical freeze so tabs land in sync instead.
+const SEEK_LEAD_S = 0.75
+// YouTube embed errors that block playback outright (others are transient).
+const EMBED_BLOCKED_CODES = new Set([101, 150, 100, 2])
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -70,7 +77,11 @@ function loadAudioOnly(): boolean {
 function applyTarget(): void {
   const target = latestTarget
   const state = usePlayerStore.getState()
-  if (!instance || !target || !state.unlocked || state.isScrubbing || !state.ready) return
+  // Note: no readiness gate here. play()/pause() are safe before the tech
+  // is ready (videojs-youtube queues play via playOnReady), and playback
+  // must never depend on our own 'ready' flag having fired. Only the seek
+  // decision below waits for loaded metadata.
+  if (!instance || !target || !state.unlocked || state.isScrubbing) return
   if (target.songId !== currentSongId) return
 
   try {
@@ -103,14 +114,16 @@ function applyTarget(): void {
     if (shouldSeek) {
       lastSeekAt = now
       appliedAnchorKey = target.anchorKey
-      instance.currentTime(Math.max(0, target.position))
+      const seekTo = target.position + (target.isPlaying ? SEEK_LEAD_S : 0)
+      instance.currentTime(Math.max(0, seekTo))
     }
 
     // Play/pause follow the anchor on every tick, but never hammer the
     // player: not while a seek is being processed, rate-limited, and
-    // never play() into a known embed error. (paused() is false during
-    // BUFFERING in videojs-youtube, so no play spam while loading.)
-    if (!playerSeeking && !state.embedError) {
+    // never play() into a known embed-blocked error. (paused() is false
+    // during BUFFERING in videojs-youtube, so no play spam while loading.)
+    const embedBlocked = state.embedError !== null && EMBED_BLOCKED_CODES.has(state.embedError)
+    if (!playerSeeking && !embedBlocked) {
       if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS) {
         lastPlayAt = now
         void instance.play()
@@ -164,6 +177,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
         }
       }
       applyTarget()
+    })
+
+    player.on('playing', () => {
+      // A transient load error must not stick once playback is running.
+      set({ embedError: null })
     })
 
     player.on('ended', () => {

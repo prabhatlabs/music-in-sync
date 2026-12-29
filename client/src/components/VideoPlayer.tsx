@@ -19,7 +19,7 @@ function youtubeSource(videoId: string) {
 }
 
 export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
-  const videoRef = useRef<HTMLVideoElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<VjsPlayer | null>(null)
   const currentVideoIdRef = useRef(videoId)
   const attach = usePlayerStore((s) => s.attach)
@@ -27,8 +27,19 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
   const commitScrub = usePlayerStore((s) => s.commitScrub)
 
   useEffect(() => {
-    const el = videoRef.current
-    if (!el) return
+    const container = containerRef.current
+    if (!container) return
+
+    // Video.js owns the <video> element outright: creating a player wraps
+    // and moves the element, and dispose() removes nodes from the tree.
+    // A React-rendered <video> is destroyed by that on remount (StrictMode
+    // double-mount in dev left it detached: "element not in DOM", no
+    // iframe, player never ready). Create a fresh element per mount and
+    // let React own only the empty container.
+    const el = document.createElement('video')
+    el.className = 'video-js h-full w-full'
+    el.playsInline = true
+    container.appendChild(el)
 
     const player = videojs(el, {
       techOrder: ['youtube'],
@@ -86,7 +97,12 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
       dom.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
       attach(null)
-      player.dispose()
+      try {
+        player.dispose()
+      } catch {
+        // Player may already be gone on remount; clearing below is enough.
+      }
+      container.replaceChildren()
       playerRef.current = null
     }
     // The player is created once; song changes go through player.src().
@@ -100,9 +116,10 @@ export function VideoPlayer({ videoId, songId }: VideoPlayerProps) {
     setCurrentSongId(songId)
   }, [videoId, songId])
 
-  return (
-    <div data-vjs-player className="h-full w-full">
-      <video ref={videoRef} className="video-js h-full w-full" playsInline />
-    </div>
-  )
+  // NOTE: no data-vjs-player attribute here. Video.js "ingests" a parent
+  // carrying it (adopts it as the player element), and dispose() then
+  // removes that parent from the document — destroying this React-owned
+  // container on unmount/remount. Without it, Video.js creates its own
+  // wrapper inside the container and dispose only removes the wrapper.
+  return <div ref={containerRef} className="h-full w-full" />
 }
