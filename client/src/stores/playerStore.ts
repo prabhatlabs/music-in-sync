@@ -9,8 +9,10 @@ export interface SyncTarget {
   songId: string | null
   videoId: string | null
   isPlaying: boolean
+  /** Expected position (seconds) right now, per the server anchor. */
   position: number
-  aggressive?: boolean
+  /** Identifies one server playback anchor; unchanged across sync ticks. */
+  anchorKey: string
 }
 
 interface PlayerStore {
@@ -40,68 +42,88 @@ const AUDIO_ONLY_KEY = 'music-in-sync:audio-only'
 let instance: VjsPlayer | null = null
 let currentSongId: string | null = null
 let latestTarget: SyncTarget | null = null
-let pendingSeek: { position: number; until: number } | null = null
+let appliedAnchorKey: string | null = null
 let lastSeekAt = 0
+let lastPlayAt = 0
+let lastPauseAt = 0
+
+// A YouTube seekTo() re-buffers for seconds; while that happens the actual
+// position freezes but the expected position keeps advancing. Seeking again
+// during that window just restarts buffering, so after any seek we wait out
+// a settle window before considering another one. This is what previously
+// caused the infinite correction loop: seek -> freeze -> drift grows ->
+// seek again -> freeze forever.
+const SEEK_SETTLE_MS = 8_000
+// Same-anchor ticks (1s) never seek for small drift; only a gross miss gets
+// one recovery seek, at most this often.
+const RECOVERY_COOLDOWN_MS = 15_000
+const ANCHOR_THRESHOLD_PLAYING = 1.0
+const ANCHOR_THRESHOLD_PAUSED = 0.35
+const RECOVERY_DRIFT_PLAYING = 6.0
+const RECOVERY_DRIFT_PAUSED = 2.0
+const PLAYPAUSE_MIN_INTERVAL_MS = 2_000
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
 }
 
-let aggressiveMode = false
-
 function applyTarget(): void {
   const target = latestTarget
   const state = usePlayerStore.getState()
-  if (!instance || !target || !state.unlocked || state.isScrubbing) return
+  if (!instance || !target || !state.unlocked || state.isScrubbing || !state.ready) return
   if (target.songId !== currentSongId) return
-
-  // Ticks (same anchor) only correct gross drift; user actions (new anchor)
-  // correct any difference so seeks propagate across tabs.
-  const aggressive = target.aggressive === true || aggressiveMode
-  const threshold = aggressive
-    ? target.isPlaying
-      ? 2.0
-      : 0.5
-    : target.isPlaying
-      ? 5.0
-      : 1.0
 
   try {
     const actual = instance.currentTime() ?? 0
     const diff = target.position - actual
     const duration = instance.duration() || 0
     const now = Date.now()
+    const isNewAnchor = target.anchorKey !== appliedAnchorKey
+    const inSettle = now - lastSeekAt < SEEK_SETTLE_MS
+    const playerSeeking = instance.seeking()
 
-    const roomPlayback = useRoomStore.getState().room?.playback
-    const isOriginator = roomPlayback?.updatedBy === useRoomStore.getState().clientId
-    const recentlySeeked = now - lastSeekAt < 4000
+    // Seek exactly once per new anchor (user play/pause/seek/next/...).
+    // Repeated ticks for the same anchor fall through to gross-drift
+    // recovery only, so a buffering stall can never retrigger seeks.
+    // A new anchor arriving during the settle window is deferred, not
+    // dropped: appliedAnchorKey only advances once it is actually handled.
+    let shouldSeek = false
+    const loaded = instance.readyState() > 0
+    if (!inSettle && !playerSeeking && loaded) {
+      if (isNewAnchor) {
+        const threshold = target.isPlaying ? ANCHOR_THRESHOLD_PLAYING : ANCHOR_THRESHOLD_PAUSED
+        shouldSeek = Math.abs(diff) > threshold
+        if (!shouldSeek) appliedAnchorKey = target.anchorKey
+      } else if (now - lastSeekAt >= RECOVERY_COOLDOWN_MS) {
+        const driftLimit = target.isPlaying ? RECOVERY_DRIFT_PLAYING : RECOVERY_DRIFT_PAUSED
+        shouldSeek = Math.abs(diff) > driftLimit
+      }
+    }
 
-    const seekInFlight =
-      pendingSeek !== null &&
-      now < pendingSeek.until &&
-      Math.abs(target.position - pendingSeek.position) <= threshold
-
-    const canSeek =
-      !isOriginator &&
-      !recentlySeeked &&
-      !seekInFlight &&
-      !state.isScrubbing &&
-      Math.abs(diff) > threshold
-
-    if (canSeek) {
-      pendingSeek = { position: target.position, until: now + 3000 }
+    if (shouldSeek) {
       lastSeekAt = now
+      appliedAnchorKey = target.anchorKey
       instance.currentTime(Math.max(0, target.position))
     }
-    if (pendingSeek && now >= pendingSeek.until) pendingSeek = null
-    if (pendingSeek && Math.abs(actual - pendingSeek.position) <= threshold) pendingSeek = null
 
-    if (target.isPlaying && instance.paused()) {
-      void instance.play()
+    // Play/pause follow the anchor on every tick, but never hammer the
+    // player: not while a seek is being processed, rate-limited, and
+    // never play() into a known embed error. (paused() is false during
+    // BUFFERING in videojs-youtube, so no play spam while loading.)
+    if (!playerSeeking && !state.embedError) {
+      if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS) {
+        lastPlayAt = now
+        void instance.play()
+      } else if (
+        !target.isPlaying &&
+        !instance.paused() &&
+        now - lastPauseAt >= PLAYPAUSE_MIN_INTERVAL_MS
+      ) {
+        lastPauseAt = now
+        instance.pause()
+      }
     }
-    if (!target.isPlaying && !instance.paused()) {
-      instance.pause()
-    }
+
     usePlayerStore.setState({
       drift: Math.abs(diff),
       currentTime: actual,
@@ -173,7 +195,6 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   sync: (target) => {
     latestTarget = target
-    aggressiveMode = target.aggressive === true
     if (target.songId !== currentSongId) return
     applyTarget()
   },
@@ -196,9 +217,23 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   commitScrub: (time) => {
     const wasScrubbing = get().isScrubbing
     set({ isScrubbing: false, scrubTime: time, currentTime: time })
-    // Only broadcast a seek that originated from a real user interaction.
+    // Only broadcast a seek that originated from a real user interaction,
+    // and only now that the drag has ended — never mid-scrub. The local
+    // player follows immediately (skipped if the Video.js seek bar already
+    // seeked to the same spot) so the originator never diverges from the
+    // anchor it just broadcast.
     if (wasScrubbing) {
       lastSeekAt = Date.now()
+      if (instance) {
+        const actual = instance.currentTime() ?? 0
+        if (Math.abs(actual - time) > 0.5) {
+          try {
+            instance.currentTime(Math.max(0, time))
+          } catch {
+            // ignore
+          }
+        }
+      }
       useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
     }
   },
@@ -214,8 +249,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
 export function setCurrentSongId(songId: string | null): void {
   currentSongId = songId
-  pendingSeek = null
+  appliedAnchorKey = null
   lastSeekAt = 0
+  lastPlayAt = 0
+  lastPauseAt = 0
   usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0 })
   applyTarget()
 }

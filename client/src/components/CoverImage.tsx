@@ -11,6 +11,15 @@ interface CoverImageProps {
 export function CoverImage({ src, alt = '', className, fallbackSrc }: CoverImageProps) {
   const [current, setCurrent] = useState(src ?? '')
   const [triedFallback, setTriedFallback] = useState(false)
+  const [prevSrc, setPrevSrc] = useState(src)
+
+  // Follow prop changes (e.g. the audio-only placeholder when the track
+  // changes) instead of keeping the first image forever.
+  if (src !== prevSrc) {
+    setPrevSrc(src)
+    setCurrent(src ?? '')
+    setTriedFallback(false)
+  }
 
   const proxied = proxiedImage(current)
 
