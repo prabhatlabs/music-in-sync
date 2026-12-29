@@ -13,6 +13,8 @@ export interface SyncTarget {
   position: number
   /** Identifies one server playback anchor; unchanged across sync ticks. */
   anchorKey: string
+  /** Server-clock ms of the anchor; echoed back in seek:arrived acks. */
+  anchorServerTime: number
   /** Server unicast sync:correct for this tab: re-apply the anchor now. */
   force?: boolean
 }
@@ -51,6 +53,18 @@ let lastSeekAt = 0
 let lastPlayAt = 0
 let lastPauseAt = 0
 let lastReportAt = 0
+/** Key (songId|anchorKey) for which track:ended was already sent, so the
+ *  ended-event path and the near-end fallback can't double-report. */
+let endedReportedKey: string | null = null
+/** Anchor keys for which a seek:arrived ack was already sent. */
+let seekAckedKey: string | null = null
+/** Anchor keys for which updateTime already issued a fallback paused seek
+ *  (locked tabs, where applyTarget does not seek). */
+let seekFallbackKey: string | null = null
+/** Set when the source just changed: the next applyTarget must not seek,
+ *  because currentTime() still describes the previous video until the tech
+ *  has processed the new source. Later ticks seek with fresh values. */
+let suppressNextSeek = false
 
 // A YouTube seekTo() re-buffers for seconds; while that happens the actual
 // position freezes but the expected position keeps advancing. Seeking again
@@ -82,6 +96,15 @@ const REPORT_DRIFT_THRESHOLD_S = 1.0
 const SEEKING_STALE_MS = 3_000
 const FORCED_GROSS_PLAYING_S = 6.0
 const FORCED_GROSS_PAUSED_S = 3.0
+// The youtube tech drops its ENDED state change if a player error latched
+// earlier in the track, so the 'ended' event can't be the only end-of-track
+// signal: updateTime() also reports the track ended once the room anchor's
+// expected position (or the local position) is within this many seconds of
+// the duration (the server dedupes across clients).
+const TRACK_END_EPSILON_S = 1.5
+// How close the local position must be to a paused seek target before this
+// client acks arrival for the seek barrier.
+const SEEK_ARRIVAL_TOLERANCE_S = 0.75
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -96,6 +119,12 @@ function applyTarget(): void {
   // decision below waits for loaded metadata.
   if (!instance || !target || !state.unlocked || state.isScrubbing) return
   if (target.songId !== currentSongId) return
+
+  // First apply after a source change: currentTime() may still describe the
+  // previous video, so skip the seek decision this once (appliedAnchorKey
+  // stays unset, so the next tick still treats this as a new anchor).
+  const skipSeek = suppressNextSeek
+  suppressNextSeek = false
 
   try {
     const actual = instance.currentTime() ?? 0
@@ -120,7 +149,10 @@ function applyTarget(): void {
       Math.abs(diff) > (target.isPlaying ? FORCED_GROSS_PLAYING_S : FORCED_GROSS_PAUSED_S)
     let shouldSeek = false
     const loaded = instance.readyState() > 0
-    if ((!inSettle || forcedGross) && !playerSeeking && loaded) {
+    // Paused-anchor seeks bypass the settle window: seeking while paused
+    // does not cause the playing-seek correction loop the settle guards.
+    const pausedSeek = !target.isPlaying && isNewAnchor
+    if (!skipSeek && ((!inSettle || forcedGross || pausedSeek) && !playerSeeking && loaded)) {
       if (isNewAnchor || forced) {
         const threshold = target.isPlaying ? ANCHOR_THRESHOLD_PLAYING : ANCHOR_THRESHOLD_PAUSED
         shouldSeek = Math.abs(diff) > threshold
@@ -170,6 +202,16 @@ function applyTarget(): void {
   }
 }
 
+/** Report the current track ended (once per song+anchor), letting the
+ *  server auto-advance, rewind-pause, or loop per the room settings. */
+function sendTrackEnded(): void {
+  if (!currentSongId) return
+  const key = `${currentSongId}|${latestTarget?.anchorKey ?? ''}`
+  if (endedReportedKey === key) return
+  endedReportedKey = key
+  useRoomStore.getState().send({ type: 'track:ended', songId: currentSongId })
+}
+
 export const usePlayerStore = create<PlayerStore>((set, get) => ({
   unlocked: false,
   ready: false,
@@ -208,9 +250,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     })
 
     player.on('ended', () => {
-      if (currentSongId) {
-        useRoomStore.getState().send({ type: 'track:ended', songId: currentSongId })
-      }
+      sendTrackEnded()
     })
 
     player.on('error', () => {
@@ -251,7 +291,79 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   updateTime: () => {
     if (!instance || get().isScrubbing) return
     try {
-      set({ currentTime: instance.currentTime() ?? 0, duration: instance.duration() ?? 0 })
+      const actual = instance.currentTime() ?? 0
+      const duration = instance.duration() ?? 0
+      set({ currentTime: actual, duration })
+      const target = latestTarget
+      const now = Date.now()
+      const embedBlocked = EMBED_BLOCKED_CODES.has(get().embedError ?? -1)
+
+      if (target?.isPlaying && target.songId === currentSongId) {
+        // Near-end fallback for a missed 'ended' event (see
+        // TRACK_END_EPSILON_S). The room anchor is authoritative: fire when
+        // the expected position reaches the end even if this tab's player
+        // state/duration reporting is quirky — local paused/ended state is
+        // deliberately not gated on. Never while scrubbing (early return).
+        if (
+          Number.isFinite(duration) &&
+          duration > TRACK_END_EPSILON_S * 2 &&
+          (target.position >= duration - TRACK_END_EPSILON_S ||
+            actual >= duration - TRACK_END_EPSILON_S ||
+            instance.ended())
+        ) {
+          sendTrackEnded()
+        } else if (
+          // Play watchdog: anchor says playing but this tab is paused (e.g.
+          // the next track was cued but its play call raced the source
+          // change). Re-issue play, rate-limited like applyTarget. Skipped
+          // while a seek is being processed (unless stale), embed-blocked,
+          // or before the unlock gesture.
+          get().unlocked &&
+          !embedBlocked &&
+          instance.paused() &&
+          !instance.ended() &&
+          (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS) &&
+          now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS
+        ) {
+          lastPlayAt = now
+          void instance.play()
+        }
+      } else if (target && !target.isPlaying && target.songId === currentSongId) {
+        // Seek barrier ack: once converged on a paused anchor's position,
+        // report arrival (once per anchor; the server only counts acks that
+        // match its pending seek). Embed-blocked tabs can never seek/play,
+        // so they ack immediately instead of stalling the barrier.
+        if (seekAckedKey !== target.anchorKey) {
+          if (
+            !get().unlocked &&
+            Number.isFinite(duration) &&
+            duration > 0 &&
+            Math.abs(actual - target.position) > SEEK_ARRIVAL_TOLERANCE_S &&
+            seekFallbackKey !== target.anchorKey
+          ) {
+            // Locked tabs don't seek via applyTarget; issue the paused seek
+            // here so this tab can still converge and ack.
+            seekFallbackKey = target.anchorKey
+            try {
+              instance.currentTime(Math.max(0, target.position))
+            } catch {
+              // ignore — the server barrier timeout resumes regardless
+            }
+          }
+          const arrived =
+            embedBlocked ||
+            (Number.isFinite(duration) &&
+              Math.abs(actual - target.position) <= SEEK_ARRIVAL_TOLERANCE_S &&
+              (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS))
+          if (arrived) {
+            seekAckedKey = target.anchorKey
+            useRoomStore.getState().send({
+              type: 'seek:arrived',
+              anchorServerTime: target.anchorServerTime,
+            })
+          }
+        }
+      }
     } catch {
       // ignore
     }
@@ -300,7 +412,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     // and only now that the drag has ended — never mid-scrub. The local
     // player follows immediately (skipped if the Video.js seek bar already
     // seeked to the same spot) so the originator never diverges from the
-    // anchor it just broadcast.
+    // anchor it just broadcast. It also pauses locally right away: the
+    // server turns a playing seek into a barrier — the room stays paused at
+    // the target until every client reports convergence, then resumes.
     if (wasScrubbing) {
       lastSeekAt = Date.now()
       if (instance) {
@@ -311,6 +425,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
           } catch {
             // ignore
           }
+        }
+        try {
+          instance.pause()
+        } catch {
+          // ignore
         }
       }
       useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
@@ -340,12 +459,16 @@ export function loadVideo(videoId: string | null, songId: string | null): void {
   if (!changed && instance) return
   if (changed) {
     appliedAnchorKey = null
+    endedReportedKey = null
+    seekAckedKey = null
+    seekFallbackKey = null
     lastSeekAt = 0
     lastPlayAt = 0
     lastPauseAt = 0
     usePlayerStore.setState({ embedError: null, currentTime: 0, duration: 0, drift: 0 })
   }
   if (instance && videoId) {
+    suppressNextSeek = true
     try {
       instance.src({
         src: `https://www.youtube.com/watch?v=${videoId}`,

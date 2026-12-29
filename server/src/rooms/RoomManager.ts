@@ -15,6 +15,7 @@ import {
   REPORT_CORRECT_MIN_INTERVAL_MS,
   REPORT_DRIFT_PLAYING_S,
   REPORT_DRIFT_PAUSED_S,
+  SEEK_BARRIER_TIMEOUT_MS,
 } from './constants'
 import type { SendFn, SocketSession } from './types'
 
@@ -32,12 +33,28 @@ interface Connection {
   lastCorrectAt: number
 }
 
+/** A seek issued while playing: the room stays paused at the target until
+ *  every expected client reports it has converged there (or the barrier
+ *  times out), then playback resumes for everyone at once. */
+interface PendingSeek {
+  /** Anchor time of the paused seek broadcast; clients echo it to ack. */
+  anchorServerTime: number
+  target: number
+  resumePlaying: boolean
+  createdAt: number
+  expected: Set<string>
+  arrived: Set<string>
+}
+
 interface Room {
   code: string
   hostId: string
   connections: Map<string, Connection>
   playlist: Song[]
   playback: PlaybackState
+  autoplay: boolean
+  loopQueue: boolean
+  pendingSeek: PendingSeek | null
   wasPlayingBeforeEmpty: boolean
   emptySince: number | null
 }
@@ -120,6 +137,9 @@ export class RoomManager {
         case 'playback':
           this.handlePlayback(room, connection, message)
           return
+        case 'playback:settings':
+          this.handlePlaybackSettings(room, message)
+          return
         case 'playlist:add':
           await this.handleAdd(room, connection, message)
           return
@@ -129,11 +149,20 @@ export class RoomManager {
         case 'playlist:move':
           this.handleMove(room, message.songId, message.toIndex)
           return
-        case 'track:ended':
-          if (room.playback.songId === message.songId && room.playback.isPlaying) {
-            this.advance(room, message.songId, connection.clientId, true)
+        case 'track:ended': {
+          const accepted =
+            room.playback.songId === message.songId && room.playback.isPlaying
+          console.log(
+            `[rooms] track:ended ${accepted ? 'accepted' : 'ignored'} room=${room.code} songId=${message.songId} autoplay=${room.autoplay} loop=${room.loopQueue} current=${room.playback.songId} playing=${room.playback.isPlaying}`,
+          )
+          if (accepted) {
+            this.advance(room, message.songId, connection.clientId)
             this.broadcastState(room)
           }
+          return
+        }
+        case 'seek:arrived':
+          this.handleSeekArrived(room, connection, message.anchorServerTime)
           return
       }
     } catch (error) {
@@ -158,12 +187,24 @@ export class RoomManager {
     room.connections.delete(clientId)
 
     if (room.connections.size === 0) {
+      room.pendingSeek = null
       room.emptySince = Date.now()
       return
     }
 
     if (room.hostId === clientId) {
       room.hostId = room.connections.keys().next().value!
+    }
+
+    // A leaver no longer blocks a pending seek barrier (and leaving may
+    // complete it). resumePendingSeek broadcasts the resumed state itself.
+    if (room.pendingSeek) {
+      room.pendingSeek.expected.delete(clientId)
+      room.pendingSeek.arrived.delete(clientId)
+      if (room.pendingSeek.arrived.size >= room.pendingSeek.expected.size) {
+        this.resumePendingSeek(room)
+        return
+      }
     }
     this.broadcastState(room)
   }
@@ -176,6 +217,14 @@ export class RoomManager {
           this.rooms.delete(code)
         }
         continue
+      }
+      // Seek barrier backstop: resume even if a client never arrives
+      // (locked, embed-blocked, stalled tab). It sync-corrects afterwards.
+      if (
+        room.pendingSeek &&
+        now - room.pendingSeek.createdAt >= SEEK_BARRIER_TIMEOUT_MS
+      ) {
+        this.resumePendingSeek(room)
       }
       const tick: ServerMessage = {
         type: 'sync:tick',
@@ -201,6 +250,9 @@ export class RoomManager {
         connections: new Map(),
         playlist: [],
         playback: stoppedPlayback(null),
+        autoplay: true,
+        loopQueue: false,
+        pendingSeek: null,
         wasPlayingBeforeEmpty: false,
         emptySince: null,
       }
@@ -255,6 +307,41 @@ export class RoomManager {
     connection.send({ type: 'sync:correct', playback, serverTime: now })
   }
 
+  private handlePlaybackSettings(
+    room: Room,
+    message: Extract<ClientMessage, { type: 'playback:settings' }>,
+  ): void {
+    if (message.autoplay === undefined && message.loopQueue === undefined) return
+    if (message.autoplay !== undefined) room.autoplay = message.autoplay
+    if (message.loopQueue !== undefined) room.loopQueue = message.loopQueue
+    this.broadcastState(room)
+  }
+
+  private handleSeekArrived(room: Room, connection: Connection, anchorServerTime: number): void {
+    const pending = room.pendingSeek
+    if (!pending || pending.anchorServerTime !== anchorServerTime) return
+    if (!pending.expected.has(connection.clientId) || pending.arrived.has(connection.clientId)) {
+      return
+    }
+    pending.arrived.add(connection.clientId)
+    if (pending.arrived.size >= pending.expected.size) {
+      this.resumePendingSeek(room)
+    }
+  }
+
+  private resumePendingSeek(room: Room): void {
+    const pending = room.pendingSeek
+    if (!pending) return
+    room.pendingSeek = null
+    room.playback = {
+      ...room.playback,
+      isPlaying: true,
+      position: pending.target,
+      anchorServerTime: Date.now(),
+    }
+    this.broadcastState(room)
+  }
+
   private handlePlayback(
     room: Room,
     connection: Connection,
@@ -266,6 +353,9 @@ export class RoomManager {
       ? room.playlist.findIndex((s) => s.id === playback.songId)
       : -1
     const current = currentIndex >= 0 ? room.playlist[currentIndex] : undefined
+
+    // Any transport action other than seek supersedes a pending seek barrier.
+    if (message.action !== 'seek') room.pendingSeek = null
 
     switch (message.action) {
       case 'play': {
@@ -297,27 +387,66 @@ export class RoomManager {
       }
       case 'seek': {
         if (!playback.songId) return
+        const target = message.position ?? 0
+        // Seeking while playing pauses the whole room at the target until
+        // every connected client reports it has converged there (see
+        // handleSeekArrived / tick timeout), then playback resumes together.
+        // Seeking while paused (or while a barrier is already pending with
+        // resume intent) just moves the paused anchor. A re-seek supersedes
+        // the pending barrier but preserves its resume intent.
+        const resumePlaying = room.pendingSeek
+          ? room.pendingSeek.resumePlaying
+          : playback.isPlaying
+        const anchorServerTime = Math.max(now, playback.anchorServerTime + 1)
         room.playback = {
           ...playback,
-          isPlaying: playback.isPlaying,
-          position: message.position ?? 0,
-          anchorServerTime: now,
+          isPlaying: false,
+          position: target,
+          anchorServerTime,
           updatedBy: connection.clientId,
         }
+        room.pendingSeek = resumePlaying
+          ? {
+              anchorServerTime,
+              target,
+              resumePlaying: true,
+              createdAt: now,
+              expected: new Set(room.connections.keys()),
+              arrived: new Set(),
+            }
+          : null
         break
       }
       case 'next': {
         if (room.playlist.length === 0) return
         const nextIndex = currentIndex + 1
-        if (nextIndex >= room.playlist.length) {
+        if (nextIndex >= room.playlist.length && !room.loopQueue) {
           room.wasPlayingBeforeEmpty = playback.isPlaying
           room.playback = stoppedPlayback(connection.clientId)
           break
         }
-        const next = room.playlist[nextIndex]!
+        const next = room.playlist[nextIndex >= room.playlist.length ? 0 : nextIndex]!
         room.playback = {
           songId: next.id,
           videoId: next.videoId,
+          isPlaying: true,
+          position: 0,
+          anchorServerTime: now,
+          updatedBy: connection.clientId,
+        }
+        break
+      }
+      case 'jump': {
+        const target = message.songId
+          ? room.playlist.find((s) => s.id === message.songId)
+          : undefined
+        if (!target) {
+          connection.send({ type: 'error', message: 'That song is not in the queue.' })
+          return
+        }
+        room.playback = {
+          songId: target.id,
+          videoId: target.videoId,
           isPlaying: true,
           position: 0,
           anchorServerTime: now,
@@ -336,7 +465,10 @@ export class RoomManager {
           }
           break
         }
-        const prevIndex = Math.max(0, currentIndex - 1)
+        const prevIndex =
+          currentIndex === 0 && room.loopQueue
+            ? room.playlist.length - 1
+            : Math.max(0, currentIndex - 1)
         const prev = room.playlist[prevIndex]!
         room.playback = {
           songId: prev.id,
@@ -416,6 +548,8 @@ export class RoomManager {
     room.playlist.splice(index, 1)
 
     if (wasCurrent) {
+      // The song a pending seek barrier was converging on is gone.
+      room.pendingSeek = null
       const replacement = room.playlist[index] ?? room.playlist[index - 1] ?? null
       if (replacement) {
         room.playback = {
@@ -447,25 +581,41 @@ export class RoomManager {
     this.broadcastState(room)
   }
 
-  private advance(
-    room: Room,
-    fromSongId: string,
-    updatedBy: string,
-    autoPlay: boolean,
-  ): void {
+  private advance(room: Room, fromSongId: string, updatedBy: string): void {
+    const now = Date.now()
     const index = room.playlist.findIndex((s) => s.id === fromSongId)
-    const next = index >= 0 ? room.playlist[index + 1] : undefined
+    const current = index >= 0 ? room.playlist[index] : undefined
+    if (!current) {
+      room.playback = stoppedPlayback(updatedBy)
+      return
+    }
+
+    // Autoplay off: stay on the ended song, paused and rewound to the start.
+    // (Manual next/prev/jump still move around the queue as usual.)
+    if (!room.autoplay) {
+      room.playback = {
+        songId: current.id,
+        videoId: current.videoId,
+        isPlaying: false,
+        position: 0,
+        anchorServerTime: now,
+        updatedBy,
+      }
+      return
+    }
+
+    const next = room.playlist[index + 1] ?? (room.loopQueue ? room.playlist[0] : undefined)
     if (!next) {
-      room.wasPlayingBeforeEmpty = autoPlay
+      room.wasPlayingBeforeEmpty = true
       room.playback = stoppedPlayback(updatedBy)
       return
     }
     room.playback = {
       songId: next.id,
       videoId: next.videoId,
-      isPlaying: autoPlay,
+      isPlaying: true,
       position: 0,
-      anchorServerTime: Date.now(),
+      anchorServerTime: now,
       updatedBy,
     }
   }
@@ -482,6 +632,8 @@ export class RoomManager {
       members,
       playlist: room.playlist,
       playback: room.playback,
+      autoplay: room.autoplay,
+      loopQueue: room.loopQueue,
       serverTime: Date.now(),
     }
   }

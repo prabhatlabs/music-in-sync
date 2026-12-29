@@ -10,8 +10,14 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('playback'),
-    action: z.enum(['play', 'pause', 'seek', 'next', 'prev']),
+    action: z.enum(['play', 'pause', 'seek', 'next', 'prev', 'jump']),
     position: z.number().finite().min(0).max(86400).optional(),
+    songId: z.string().uuid().optional(),
+  }),
+  z.object({
+    type: z.literal('playback:settings'),
+    autoplay: z.boolean().optional(),
+    loopQueue: z.boolean().optional(),
   }),
   z.object({
     type: z.literal('playlist:add'),
@@ -28,6 +34,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     toIndex: z.number().int().min(0).max(1000),
   }),
   z.object({ type: z.literal('track:ended'), songId: z.string().uuid() }),
+  z.object({ type: z.literal('seek:arrived'), anchorServerTime: z.number().int().min(0) }),
   z.object({ type: z.literal('ping'), clientTime: z.number().finite() }),
   z.object({
     type: z.literal('sync:report'),

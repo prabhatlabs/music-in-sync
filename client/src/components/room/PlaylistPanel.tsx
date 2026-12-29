@@ -75,11 +75,22 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                     <span className="w-4 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                       {index + 1}
                     </span>
-                    <CoverImage
-                      src={song.thumbnail}
-                      alt=""
-                      className="size-10 shrink-0 rounded object-cover"
-                    />
+                    <button
+                      type="button"
+                      className="flex size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      aria-label={
+                        isCurrent ? `Restart ${song.title}` : `Play ${song.title} now`
+                      }
+                      title={isCurrent ? `Restart ${song.title}` : `Play ${song.title} now`}
+                      onClick={() => send({ type: 'playback', action: 'jump', songId: song.id })}
+                    >
+                      <CoverImage
+                        src={song.thumbnail}
+                        alt=""
+                        draggable={false}
+                        className="size-10 rounded object-cover"
+                      />
+                    </button>
                     <div className="min-w-0 flex-1">
                       <p className={`truncate text-sm font-medium ${isCurrent ? 'font-bold' : ''}`}>
                         {song.title}

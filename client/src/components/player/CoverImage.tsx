@@ -6,9 +6,16 @@ interface CoverImageProps {
   alt?: string
   className?: string
   fallbackSrc?: string
+  draggable?: boolean
 }
 
-export function CoverImage({ src, alt = '', className, fallbackSrc }: CoverImageProps) {
+export function CoverImage({
+  src,
+  alt = '',
+  className,
+  fallbackSrc,
+  draggable,
+}: CoverImageProps) {
   const [current, setCurrent] = useState(src ?? '')
   const [triedFallback, setTriedFallback] = useState(false)
   const [prevSrc, setPrevSrc] = useState(src)
@@ -43,6 +50,7 @@ export function CoverImage({ src, alt = '', className, fallbackSrc }: CoverImage
       alt={alt}
       className={className}
       loading="lazy"
+      draggable={draggable}
       onError={handleError}
     />
   )

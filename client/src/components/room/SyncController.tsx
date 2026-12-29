@@ -33,6 +33,7 @@ export function SyncController() {
       isPlaying: playback.isPlaying,
       position: expectedPosition(playback, Date.now() + clockOffset),
       anchorKey,
+      anchorServerTime: playback.anchorServerTime,
       force,
     })
   }, [playback, clockOffset, forceSyncNonce, unlocked, sync])

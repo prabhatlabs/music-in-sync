@@ -32,6 +32,13 @@ export interface RoomState {
   members: Member[]
   playlist: Song[]
   playback: PlaybackState
+  /** When true (default), the next queue item starts playing automatically
+   *  when the current track ends; when false the room stays on the ended
+   *  song, paused and rewound. Manual next/prev/jump are unaffected. */
+  autoplay: boolean
+  /** When true, reaching the end of the queue wraps around to the first
+   *  song (auto-advance and manual next/prev) instead of stopping/clamping. */
+  loopQueue: boolean
   serverTime: number
 }
 
@@ -47,9 +54,12 @@ export type ClientMessage =
   | { type: 'join'; roomCode: string; clientId: string; name: string }
   | {
       type: 'playback'
-      action: 'play' | 'pause' | 'seek' | 'next' | 'prev'
+      action: 'play' | 'pause' | 'seek' | 'next' | 'prev' | 'jump'
       position?: number
+      /** Required for action: 'jump' — id of the playlist song to play now. */
+      songId?: string
     }
+  | { type: 'playback:settings'; autoplay?: boolean; loopQueue?: boolean }
   | {
       type: 'playlist:add'
       videoId: string
@@ -61,6 +71,10 @@ export type ClientMessage =
   | { type: 'playlist:remove'; songId: string }
   | { type: 'playlist:move'; songId: string; toIndex: number }
   | { type: 'track:ended'; songId: string }
+  /** Client has applied a paused seek anchor (position converged). The
+   *  server only counts this while a seek barrier is pending for that exact
+   *  anchor; when every connected client has arrived it resumes playback. */
+  | { type: 'seek:arrived'; anchorServerTime: number }
   | { type: 'ping'; clientTime: number }
   /** Client reports its actual playback position so the server can spot
    *  (and targetedly fix) a client that has drifted from the anchor. */

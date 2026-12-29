@@ -2,10 +2,12 @@ import {
   Crown,
   ExternalLink,
   Headphones,
+  ListVideo,
   Loader2,
   Music2,
   Pause,
   Play,
+  Repeat,
   SkipBack,
   SkipForward,
   Volume2,
@@ -223,7 +225,21 @@ export function RoomView() {
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button
+                size="icon-lg"
+                variant="ghost"
+                aria-label="Loop queue"
+                aria-pressed={room.loopQueue}
+                title={room.loopQueue ? 'Loop queue on' : 'Loop queue off'}
+                disabled={room.playlist.length === 0}
+                onClick={() =>
+                  send({ type: 'playback:settings', loopQueue: !room.loopQueue })
+                }
+                className={room.loopQueue ? 'text-primary' : 'text-muted-foreground'}
+              >
+                <Repeat className="size-5" />
+              </Button>
               <Button
                 size="icon-lg"
                 variant="ghost"
@@ -251,6 +267,20 @@ export function RoomView() {
                 onClick={() => send({ type: 'playback', action: 'next' })}
               >
                 <SkipForward className="size-5" />
+              </Button>
+              <Button
+                size="icon-lg"
+                variant="ghost"
+                aria-label="Autoplay next"
+                aria-pressed={room.autoplay}
+                title={room.autoplay ? 'Autoplay next on' : 'Autoplay next off'}
+                disabled={room.playlist.length === 0}
+                onClick={() =>
+                  send({ type: 'playback:settings', autoplay: !room.autoplay })
+                }
+                className={room.autoplay ? 'text-primary' : 'text-muted-foreground'}
+              >
+                <ListVideo className="size-5" />
               </Button>
             </div>
 
