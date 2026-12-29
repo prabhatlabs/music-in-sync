@@ -39,6 +39,17 @@ const AUDIO_ONLY_KEY = 'music-in-sync:audio-only'
 let instance: VjsPlayer | null = null
 let currentSongId: string | null = null
 let latestTarget: SyncTarget | null = null
+let programmaticSeek = false
+let programmaticSeekTimer: ReturnType<typeof setTimeout> | null = null
+
+function markProgrammaticSeek(): void {
+  programmaticSeek = true
+  if (programmaticSeekTimer) clearTimeout(programmaticSeekTimer)
+  programmaticSeekTimer = setTimeout(() => {
+    programmaticSeek = false
+    programmaticSeekTimer = null
+  }, 800)
+}
 
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
@@ -56,6 +67,7 @@ function applyTarget(): void {
     const threshold = target.isPlaying ? 0.75 : 0.35
     const duration = instance.duration() || 0
     if (Math.abs(diff) > threshold) {
+      markProgrammaticSeek()
       instance.currentTime(Math.max(0, target.position))
     }
     if (target.isPlaying && instance.paused()) {
@@ -112,6 +124,12 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       }
     })
 
+    player.on('seeked', () => {
+      if (programmaticSeek || get().isScrubbing) return
+      const time = instance?.currentTime() ?? 0
+      useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
+    })
+
     player.on('error', () => {
       const tech = player.tech(true) as { errorNumber?: number } | undefined
       set({ embedError: tech?.errorNumber ?? player.error()?.code ?? -1 })
@@ -155,9 +173,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   updateScrub: (time) => set({ scrubTime: time }),
 
   commitScrub: (time) => {
-    const changed = Math.abs(time - (latestTarget?.position ?? 0)) > 0.5 || get().isScrubbing
+    const wasScrubbing = get().isScrubbing
     set({ isScrubbing: false, scrubTime: time, currentTime: time })
-    if (changed) {
+    // Only broadcast a seek that originated from a real user interaction.
+    if (wasScrubbing) {
       useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
     }
   },

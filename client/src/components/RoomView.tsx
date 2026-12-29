@@ -137,17 +137,16 @@ export function RoomView() {
 
             <Button
               variant={audioOnly ? 'secondary' : 'ghost'}
-              size="sm"
+              size="icon"
               onClick={toggleAudioOnly}
               aria-pressed={audioOnly}
+              aria-label={audioOnly ? 'Switch to video mode' : 'Switch to audio only mode'}
             >
               {audioOnly ? <Headphones className="size-4" /> : <Video className="size-4" />}
-              <span className="hidden sm:inline">{audioOnly ? 'Audio only' : 'Video'}</span>
             </Button>
             <ModeToggle />
-            <Button variant="ghost" size="sm" onClick={leaveRoom}>
+            <Button variant="ghost" size="icon" onClick={leaveRoom} aria-label="Leave room">
               <LogOut className="size-4" />
-              Leave
             </Button>
           </div>
         </div>
@@ -191,14 +190,6 @@ export function RoomView() {
                     <Music2 className="size-12 text-muted-foreground/50" />
                   </div>
                 )}
-                <div className="max-w-md space-y-1">
-                  <p className="truncate font-heading text-lg font-semibold">
-                    {currentSong?.title ?? 'Nothing playing'}
-                  </p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {currentSong?.artist ?? 'Search or paste a link to queue the first track.'}
-                  </p>
-                </div>
                 <Badge variant="secondary" className="gap-1">
                   <Headphones className="size-3" />
                   Audio only
