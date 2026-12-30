@@ -11,22 +11,13 @@ export function HomePage() {
   const navigate = useNavigate()
   const name = useRoomStore((s) => s.name)
   const setName = useRoomStore((s) => s.setName)
+  const createRoom = useRoomStore((s) => s.createRoom)
+  const creating = useRoomStore((s) => s.creatingRoom)
   const [code, setCode] = useState('')
-  const [creating, setCreating] = useState(false)
 
-  async function createRoom() {
-    setCreating(true)
-    try {
-      const res = await fetch('/api/rooms', { method: 'POST' })
-      if (!res.ok) throw new Error('Could not create a room.')
-      const data = (await res.json()) as { code: string }
-      useRoomStore.getState().openRoom(data.code)
-      navigate(`/room/${data.code}`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not create a room.')
-    } finally {
-      setCreating(false)
-    }
+  async function handleCreateRoom() {
+    const roomCode = await createRoom()
+    if (roomCode) navigate(`/room/${roomCode}`)
   }
 
   function enterRoom(rawCode: string) {
@@ -68,7 +59,7 @@ export function HomePage() {
           <CardDescription>Share the code or link with friends to listen together.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button className="w-full" size="lg" onClick={() => void createRoom()} disabled={creating}>
+          <Button className="w-full" size="lg" onClick={() => void handleCreateRoom()} disabled={creating}>
             <Users className="size-4" />
             {creating ? 'Creating…' : 'Create a room'}
           </Button>

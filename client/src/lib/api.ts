@@ -1,6 +1,11 @@
 import type { SearchResult, VideoMetadata } from '@music-in-sync/shared'
 
-export type { VideoMetadata }
+export async function createRoom(): Promise<string> {
+  const res = await fetch('/api/rooms', { method: 'POST' })
+  if (!res.ok) throw new Error('Could not create a room.')
+  const data = (await res.json()) as { code: string }
+  return data.code
+}
 
 export async function searchSongs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal })
@@ -17,14 +22,4 @@ export async function fetchSongMetadata(input: string): Promise<VideoMetadata> {
   const data = (await res.json()) as VideoMetadata & { error?: string }
   if (!res.ok) throw new Error(data.error ?? 'Invalid YouTube link.')
   return data
-}
-
-export function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
-  const total = Math.floor(seconds)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const secs = total % 60
-  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-  return `${minutes}:${String(secs).padStart(2, '0')}`
 }

@@ -1,6 +1,7 @@
 import type { ClientMessage, RoomState, ServerMessage } from '@music-in-sync/shared'
 import { toast } from 'sonner'
 import { create } from 'zustand'
+import { createRoom as createRoomRequest } from '@/lib/api'
 
 const CLIENT_ID_KEY = 'music-in-sync:client-id'
 const NAME_KEY = 'music-in-sync:name'
@@ -18,7 +19,9 @@ interface RoomStore {
   /** Bumped when the server unicasts sync:correct at this client, so the
    *  next sync applies the anchor forced (targeted fix for this tab only). */
   forceSyncNonce: number
+  creatingRoom: boolean
   setName: (name: string) => void
+  createRoom: () => Promise<string | null>
   openRoom: (code: string) => void
   closeRoom: () => void
   send: (message: ClientMessage) => void
@@ -164,6 +167,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   clockOffset: 0,
   rtt: 0,
   forceSyncNonce: 0,
+  creatingRoom: false,
 
   setName: (name) => {
     const trimmed = name.trim().slice(0, 24)
@@ -178,6 +182,21 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
           name: trimmed,
         } satisfies ClientMessage),
       )
+    }
+  },
+
+  createRoom: async () => {
+    if (get().creatingRoom) return null
+    set({ creatingRoom: true })
+    try {
+      const code = await createRoomRequest()
+      get().openRoom(code)
+      return code
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not create a room.')
+      return null
+    } finally {
+      set({ creatingRoom: false })
     }
   },
 

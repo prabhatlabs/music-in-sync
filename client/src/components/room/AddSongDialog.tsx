@@ -1,7 +1,6 @@
 import type { SearchResult, Thumbnail } from '@music-in-sync/shared'
 import { Link2, Loader2, Plus, Search } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { CoverImage } from '@/components/player/CoverImage'
 import {
@@ -14,7 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { fetchSongMetadata, searchSongs } from '@/lib/api'
+import { useSearchStore } from '@/stores/searchStore'
 
 export interface AddSongPayload {
   videoId: string
@@ -33,73 +32,53 @@ interface AddSongDialogProps {
 const AUTO_SEARCH_DELAY_MS = 2000
 
 export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<SearchResult[]>([])
-  const [searching, setSearching] = useState(false)
-  const [searched, setSearched] = useState(false)
-  const [url, setUrl] = useState('')
-  const [loadingUrl, setLoadingUrl] = useState(false)
-  const controllerRef = useRef<AbortController | null>(null)
-  const requestIdRef = useRef(0)
-
-  const runSearch = useCallback(async (term: string) => {
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    const requestId = ++requestIdRef.current
-    setSearching(true)
-    try {
-      const found = await searchSongs(term, controller.signal)
-      if (requestId !== requestIdRef.current) return
-      setResults(found)
-      setSearched(true)
-    } catch (error) {
-      if (controller.signal.aborted || requestId !== requestIdRef.current) return
-      toast.error(error instanceof Error ? error.message : 'Search failed.')
-    } finally {
-      if (requestId === requestIdRef.current) setSearching(false)
-    }
-  }, [])
+  const query = useSearchStore((s) => s.query)
+  const results = useSearchStore((s) => s.results)
+  const searching = useSearchStore((s) => s.searching)
+  const searched = useSearchStore((s) => s.searched)
+  const url = useSearchStore((s) => s.url)
+  const loadingUrl = useSearchStore((s) => s.loadingUrl)
+  const setQuery = useSearchStore((s) => s.setQuery)
+  const setUrl = useSearchStore((s) => s.setUrl)
+  const search = useSearchStore((s) => s.search)
+  const resolveLink = useSearchStore((s) => s.resolveLink)
+  const cancelSearch = useSearchStore((s) => s.cancelSearch)
+  const clearResults = useSearchStore((s) => s.clearResults)
+  const reset = useSearchStore((s) => s.reset)
 
   useEffect(() => {
     if (!open) {
-      controllerRef.current?.abort()
+      cancelSearch()
       return
     }
     const term = query.trim()
     if (term.length < 2) {
       if (term.length === 0) {
-        setResults([])
-        setSearched(false)
+        cancelSearch()
+        clearResults()
       }
       return
     }
-    const timer = setTimeout(() => void runSearch(term), AUTO_SEARCH_DELAY_MS)
+    const timer = setTimeout(() => void search(term), AUTO_SEARCH_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [query, open, runSearch])
+  }, [query, open, search, cancelSearch, clearResults])
 
-  useEffect(() => () => controllerRef.current?.abort(), [])
+  useEffect(() => () => reset(), [reset])
 
   function onSubmitSearch(e: React.FormEvent) {
     e.preventDefault()
     if (query.trim().length < 2) return
-    void runSearch(query.trim())
+    void search(query.trim())
   }
 
   async function addByLink(e: React.FormEvent) {
     e.preventDefault()
     if (!url.trim()) return
-    setLoadingUrl(true)
-    try {
-      const meta = await fetchSongMetadata(url.trim())
-      onAdd(meta)
-      setUrl('')
-      onOpenChange(false)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Invalid link.')
-    } finally {
-      setLoadingUrl(false)
-    }
+    const meta = await resolveLink(url.trim())
+    if (!meta) return
+    onAdd(meta)
+    setUrl('')
+    onOpenChange(false)
   }
 
   function addResult(result: SearchResult) {
