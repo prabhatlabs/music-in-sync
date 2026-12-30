@@ -1,4 +1,4 @@
-import type { SearchResult, Thumbnail } from '@music-in-sync/shared'
+import type { SearchResult } from '@music-in-sync/shared'
 import { Link2, Loader2, Plus, Search } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -13,25 +13,19 @@ import {
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useRoomStore } from '@/stores/roomStore'
 import { useSearchStore } from '@/stores/searchStore'
-
-export interface AddSongPayload {
-  videoId: string
-  title?: string
-  artist?: string
-  thumbnail?: Thumbnail[]
-  duration?: string | null
-}
 
 interface AddSongDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onAdd: (payload: AddSongPayload) => void
 }
 
 const AUTO_SEARCH_DELAY_MS = 2000
 
-export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps) {
+export function AddSongDialog({ open, onOpenChange }: AddSongDialogProps) {
+  const send = useRoomStore((s) => s.send)
+
   const query = useSearchStore((s) => s.query)
   const results = useSearchStore((s) => s.results)
   const searching = useSearchStore((s) => s.searching)
@@ -76,13 +70,13 @@ export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps)
     if (!url.trim()) return
     const meta = await resolveLink(url.trim())
     if (!meta) return
-    onAdd(meta)
+    send({ type: 'playlist:add', ...meta })
     setUrl('')
     onOpenChange(false)
   }
 
   function addResult(result: SearchResult) {
-    onAdd(result)
+    send({ type: 'playlist:add', ...result })
     onOpenChange(false)
   }
 

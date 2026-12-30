@@ -1,72 +1,22 @@
-import { CoverImage } from '@/components/player/CoverImage'
-import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { AddSongDialog } from '@/components/room/AddSongDialog'
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { Slider } from '@/components/ui/slider'
-import { formatTime } from '@/lib/format'
-import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
-import {
-  Crown,
-  ExternalLink,
-  Headphones,
-  ListVideo,
-  Loader2,
-  Music2,
-  Pause,
-  Play,
-  Plus,
-  Repeat,
-  SkipBack,
-  SkipForward,
-  Volume2,
-} from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import ControlsCard from './ControlsCard'
+import MembersCard from './MembersCard'
+import VideoCard from './VideoCard'
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
   const roomCode = useRoomStore((s) => s.roomCode)
   const status = useRoomStore((s) => s.status)
-  const rtt = useRoomStore((s) => s.rtt)
-  const send = useRoomStore((s) => s.send)
   const closeRoom = useRoomStore((s) => s.closeRoom)
-  const clientId = useRoomStore((s) => s.clientId)
-
-  const unlocked = usePlayerStore((s) => s.unlocked)
-  const unlock = usePlayerStore((s) => s.unlock)
-  const currentTime = usePlayerStore((s) => s.currentTime)
-  const scrubTime = usePlayerStore((s) => s.scrubTime)
-  const isScrubbing = usePlayerStore((s) => s.isScrubbing)
-  const beginScrub = usePlayerStore((s) => s.beginScrub)
-  const updateScrub = usePlayerStore((s) => s.updateScrub)
-  const commitScrub = usePlayerStore((s) => s.commitScrub)
-  const duration = usePlayerStore((s) => s.duration)
-  const drift = usePlayerStore((s) => s.drift)
-  const embedError = usePlayerStore((s) => s.embedError)
-  const audioOnly = usePlayerStore((s) => s.audioOnly)
 
   const [addOpen, setAddOpen] = useState(false)
   const navigate = useNavigate()
-
-  useEffect(() => {
-    // Fallback cleanup if a pointer drag ends without a slider commit.
-    const release = () => {
-      setTimeout(() => {
-        if (usePlayerStore.getState().isScrubbing) usePlayerStore.getState().cancelScrub()
-      }, 0)
-    }
-    window.addEventListener('pointerup', release)
-    window.addEventListener('pointercancel', release)
-    return () => {
-      window.removeEventListener('pointerup', release)
-      window.removeEventListener('pointercancel', release)
-    }
-  }, [])
 
   if (!room || !roomCode) {
     return (
@@ -82,242 +32,19 @@ export function RoomView() {
     )
   }
 
-  const { playback } = room
-  const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
-  const videoId = playback.videoId
-  const inSync = drift < 0.8
-  const embedBlocked = embedError === 101 || embedError === 150 || embedError === 100 || embedError === 2
-  const displayTime = isScrubbing ? scrubTime : currentTime
-
   return (
     <div className="flex-1">
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
-          <Card className="relative overflow-hidden p-0">
-            {/* Keep the player mounted in both modes so toggling never interrupts playback. */}
-            <div
-              className={
-                audioOnly
-                  ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
-                  : 'relative aspect-video w-full bg-black'
-              }
-              aria-hidden={audioOnly}
-            >
-              {videoId ? (
-                <VideoPlayer videoId={videoId} songId={playback.songId} />
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-                  <Music2 className="size-10 opacity-40" />
-                  <p className="text-sm">Add a song to start playing together</p>
-                  <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}>
-                    <Plus />
-                    Add a song
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {audioOnly && (
-              <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-card to-muted/60 p-6 text-center">
-                {currentSong ? (
-                  <CoverImage
-                    thumbnails={currentSong.thumbnail}
-                    size="lg"
-                    alt=""
-                    className="size-40 rounded-xl object-cover shadow-lg ring-1 ring-foreground/10 sm:size-48"
-                  />
-                ) : (
-                  <div className="flex size-40 items-center justify-center rounded-xl bg-muted sm:size-48">
-                    <Music2 className="size-12 text-muted-foreground/50" />
-                  </div>
-                )}
-                <Badge variant="secondary" className="gap-1">
-                  <Headphones className="size-3" />
-                  Audio only
-                </Badge>
-              </div>
-            )}
-
-            {videoId && !unlocked && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/75 p-6 text-center backdrop-blur-sm">
-                <Volume2 className="size-10 text-white" />
-                <div className="max-w-sm space-y-1">
-                  <p className="text-lg font-semibold text-white">Tap to enable audio</p>
-                  <p className="text-sm text-white/70">
-                    Browsers require one tap before playing sound. After that, playback stays in
-                    sync with the room.
-                  </p>
-                </div>
-                <Button size="lg" onClick={unlock}>
-                  <Play className="size-4" />
-                  Join playback
-                </Button>
-              </div>
-            )}
-
-            {videoId && unlocked && embedBlocked && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/85 p-6 text-center">
-                <p className="max-w-sm text-sm text-white/90">
-                  This video can&apos;t be embedded in the player. Open it on YouTube Music or skip
-                  to the next song.
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      window.open(
-                        `https://music.youtube.com/watch?v=${videoId}`,
-                        '_blank',
-                        'noopener,noreferrer',
-                      )
-                    }
-                  >
-                    Open in YouTube Music
-                    <ExternalLink className="size-4" />
-                  </Button>
-                  <Button
-                    onClick={() => send({ type: 'playback', action: 'next' })}
-                    disabled={room.playlist.length < 2}
-                  >
-                    <SkipForward className="size-4" />
-                    Skip
-                  </Button>
-                </div>
-              </div>
-            )}
-          </Card>
-
-          <Card className="p-4 gap-2">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="truncate font-heading text-xl font-semibold">
-                  {currentSong?.title ?? 'Nothing playing'}
-                </h2>
-                <p className="truncate text-sm text-muted-foreground">
-                  {currentSong
-                    ? `${currentSong.artist}${currentSong.addedBy ? ` · added by ${currentSong.addedBy}` : ''}`
-                    : 'Search or paste a link to queue the first track.'}
-                </p>
-              </div>
-              <Badge variant={inSync ? 'secondary' : 'outline'} className="shrink-0">
-                {inSync ? 'In sync' : `Correcting ${drift.toFixed(1)}s`}
-                {rtt > 0 ? ` · ${rtt}ms` : ''}
-              </Badge>
-            </div>
-
-            <div className="space-y-1.5 mt-2">
-              <Slider
-                value={[duration > 0 ? Math.min(displayTime, duration) : 0]}
-                max={duration || 1}
-                step={1}
-                disabled={!videoId || duration <= 0}
-                onPointerDown={() => beginScrub()}
-                onKeyDown={() => beginScrub()}
-                onValueChange={(value) => {
-                  const next = Array.isArray(value) ? (value[0] ?? 0) : value
-                  updateScrub(next)
-                }}
-                onValueCommitted={(value) => {
-                  const seconds = Array.isArray(value) ? (value[0] ?? 0) : value
-                  commitScrub(seconds)
-                }}
-              />
-              <div className="flex justify-between text-xs tabular-nums text-muted-foreground">
-                <span>{formatTime(displayTime)}</span>
-                <span>{duration > 0 ? formatTime(duration) : '--:--'}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                aria-label="Loop queue"
-                aria-pressed={room.loopQueue}
-                title={room.loopQueue ? 'Loop queue on' : 'Loop queue off'}
-                disabled={room.playlist.length === 0}
-                onClick={() =>
-                  send({ type: 'playback:settings', loopQueue: !room.loopQueue })
-                }
-                className={room.loopQueue ? 'text-primary' : 'text-muted-foreground'}
-              >
-                <Repeat className="size-5" />
-              </Button>
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                aria-label="Previous"
-                disabled={room.playlist.length === 0}
-                onClick={() => send({ type: 'playback', action: 'prev' })}
-              >
-                <SkipBack className="size-5" />
-              </Button>
-              <Button
-                size="icon-lg"
-                className={"size-14 rounded-full"}
-                disabled={room.playlist.length === 0}
-                onClick={() =>
-                  send({ type: 'playback', action: playback.isPlaying ? 'pause' : 'play' })
-                }
-              >
-                {playback.isPlaying ? <Pause className="size-5" /> : <Play className="size-5" />}
-              </Button>
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                aria-label="Next"
-                disabled={room.playlist.length === 0}
-                onClick={() => send({ type: 'playback', action: 'next' })}
-              >
-                <SkipForward className="size-5" />
-              </Button>
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                aria-label="Autoplay next"
-                aria-pressed={room.autoplay}
-                title={room.autoplay ? 'Autoplay next on' : 'Autoplay next off'}
-                disabled={room.playlist.length === 0}
-                onClick={() =>
-                  send({ type: 'playback:settings', autoplay: !room.autoplay })
-                }
-                className={room.autoplay ? 'text-primary' : 'text-muted-foreground'}
-              >
-                <ListVideo className="size-5" />
-              </Button>
-            </div>
-
-            <p className="text-center text-xs text-muted-foreground">
-              Anyone in this room can control playback and edit the queue.
-            </p>
-          </Card>
-
-          <Card className="p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">In this room({room.members.length}):</span>
-              {room.members.map((member) => (
-                <Badge key={member.id} variant="outline" className="gap-1">
-                  {member.isHost && <Crown className="size-4 text-primary" />}
-                  {member.name}
-                  {member.id === clientId ? ' (you)' : ''}
-                </Badge>
-              ))}
-            </div>
-            <Separator />
-            <p className="text-xs text-muted-foreground">
-              Room state lives in server memory only — no accounts, no database, no saved sessions.
-            </p>
-          </Card>
+          <VideoCard onAddClick={() => setAddOpen(true)} />
+          <ControlsCard />
+          <MembersCard />
         </div>
 
         <PlaylistPanel onAddClick={() => setAddOpen(true)} />
       </main>
 
-      <AddSongDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        onAdd={(payload) => send({ type: 'playlist:add', ...payload })}
-      />
+      <AddSongDialog open={addOpen} onOpenChange={setAddOpen} />
     </div>
   )
 }

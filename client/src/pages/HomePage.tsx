@@ -1,102 +1,15 @@
-import { ArrowRight, Music2, Users } from 'lucide-react'
-import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { useRoomStore } from '@/stores/roomStore'
+import CreateRoomCard from '@/components/home/CreateRoomCard'
+import HomeHero from '@/components/home/HomeHero'
+import JoinRoomCard from '@/components/home/JoinRoomCard'
+import NameCard from '@/components/home/NameCard'
 
 export function HomePage() {
-  const navigate = useNavigate()
-  const name = useRoomStore((s) => s.name)
-  const setName = useRoomStore((s) => s.setName)
-  const createRoom = useRoomStore((s) => s.createRoom)
-  const creating = useRoomStore((s) => s.creatingRoom)
-  const [code, setCode] = useState('')
-
-  async function handleCreateRoom() {
-    const roomCode = await createRoom()
-    if (roomCode) navigate(`/room/${roomCode}`)
-  }
-
-  function enterRoom(rawCode: string) {
-    const normalized = rawCode.trim().toUpperCase()
-    useRoomStore.getState().openRoom(normalized)
-    navigate(`/room/${normalized}`)
-  }
-
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-10">
-      <div className="text-center">
-        <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-          <Music2 className="size-7" />
-        </div>
-        <h1 className="font-heading text-4xl font-bold tracking-tight">Music in Sync</h1>
-        <p className="mt-2 text-muted-foreground">
-          One shared queue, one shared play button. No accounts, just a room code.
-        </p>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Your name</CardTitle>
-          <CardDescription>Shown next to the songs you add. Stored only in this browser.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Guest"
-            maxLength={24}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Start a room</CardTitle>
-          <CardDescription>Share the code or link with friends to listen together.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button className="w-full" size="lg" onClick={() => void handleCreateRoom()} disabled={creating}>
-            <Users className="size-4" />
-            {creating ? 'Creating…' : 'Create a room'}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Join a room</CardTitle>
-          <CardDescription>Enter the 6-character code you received.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (code.trim().length < 4) {
-                toast.error('Enter a valid room code.')
-                return
-              }
-              enterRoom(code)
-            }}
-          >
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABC123"
-              maxLength={8}
-              className="font-mono uppercase tracking-widest"
-            />
-            <Button type="submit" variant="secondary">
-              Join
-              <ArrowRight className="size-4" />
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      <HomeHero />
+      <NameCard />
+      <CreateRoomCard />
+      <JoinRoomCard />
     </main>
   )
 }
