@@ -30,7 +30,11 @@ export function registerWebSocket(app: any, rooms: RoomManager): void {
       onClose(_event, ws) {
         const key = socketKey(ws)
         const session = sessions.get(key)
-        if (session) rooms.leaveSession(session)
+        if (session) {
+          void rooms.leaveSession(session).catch((error) => {
+            console.error('[ws] leave failed', error)
+          })
+        }
         sessions.delete(key)
       },
     })),

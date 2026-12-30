@@ -1,5 +1,7 @@
+import { EMPTY_ROOM_TTL_MS } from '../data/keys'
+
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export const ROOM_GRACE_MS = 60_000
+export const ROOM_GRACE_MS = EMPTY_ROOM_TTL_MS
 export const REPORT_CORRECT_MIN_INTERVAL_MS = 5_000
 export const REPORT_DRIFT_PLAYING_S = 3.0
 export const REPORT_DRIFT_PAUSED_S = 1.5

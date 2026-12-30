@@ -2,11 +2,15 @@ import { websocket } from '@hono/bun'
 import { RoomManager } from './rooms/RoomManager'
 import { createApp } from './app'
 import { getPort } from './config'
+import { createRoomStore } from './data'
 
-const rooms = new RoomManager()
-const app = createApp(rooms)
+const store = await createRoomStore()
+const rooms = new RoomManager(store)
+const app = createApp(rooms, store.kind)
 
-setInterval(() => rooms.tick(), 1000)
+setInterval(() => {
+  void rooms.tick()
+}, 1000)
 
 const port = getPort()
 const server = Bun.serve({
@@ -14,4 +18,6 @@ const server = Bun.serve({
   fetch: app.fetch,
   websocket,
 })
-console.log(`[server] music-in-sync listening on http://localhost:${server.port}`)
+console.log(
+  `[server] music-in-sync listening on http://localhost:${server.port} (store: ${store.kind})`,
+)

@@ -8,6 +8,7 @@ import type {
   Thumbnail,
 } from '@music-in-sync/shared'
 import { expectedPosition } from '@music-in-sync/shared'
+import type { RoomStore, StoredRoom } from '../data'
 import { defaultThumbnails, fetchMetadata } from '../youtube'
 import { clientMessageSchema } from './schema'
 import {
@@ -47,17 +48,9 @@ interface PendingSeek {
   arrived: Set<string>
 }
 
-interface Room {
-  code: string
-  hostId: string
+/** Runtime room: the persisted room state plus this process's live sockets. */
+interface Room extends StoredRoom {
   connections: Map<string, Connection>
-  playlist: Song[]
-  playback: PlaybackState
-  autoplay: boolean
-  loopQueue: boolean
-  pendingSeek: PendingSeek | null
-  wasPlayingBeforeEmpty: boolean
-  emptySince: number | null
 }
 
 function generateRoomCode(): string {
@@ -79,17 +72,56 @@ function stoppedPlayback(updatedBy: string | null): PlaybackState {
   }
 }
 
+function createRoom(code: string, hostId: string): Room {
+  return {
+    code,
+    hostId,
+    connections: new Map(),
+    playlist: [],
+    playback: stoppedPlayback(null),
+    autoplay: true,
+    loopQueue: false,
+    pendingSeek: null,
+    wasPlayingBeforeEmpty: false,
+    emptySince: null,
+    updatedAt: Date.now(),
+  }
+}
+
+/** Only the persistent half of a room is handed to the store. */
+function toStoredRoom(room: Room): StoredRoom {
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    playlist: room.playlist,
+    playback: room.playback,
+    autoplay: room.autoplay,
+    loopQueue: room.loopQueue,
+    pendingSeek: room.pendingSeek,
+    wasPlayingBeforeEmpty: room.wasPlayingBeforeEmpty,
+    emptySince: room.emptySince,
+    updatedAt: room.updatedAt,
+  }
+}
+
 export class RoomManager {
   private rooms = new Map<string, Room>()
+  /** In-flight cold loads, so concurrent requests share one store read. */
+  private loading = new Map<string, Promise<Room | null>>()
+  private ticking = false
 
-  createCode(): string {
+  constructor(private readonly store: RoomStore) {}
+
+  async createCode(): Promise<string> {
     let code = generateRoomCode()
-    while (this.rooms.has(code)) code = generateRoomCode()
+    while (this.rooms.has(code) || (await this.existsStored(code))) {
+      code = generateRoomCode()
+    }
     return code
   }
 
-  getState(code: string): RoomState | null {
-    const room = this.rooms.get(code.toUpperCase())
+  async getState(code: string): Promise<RoomState | null> {
+    const room = await this.loadRoom(code.toUpperCase())
     return room ? this.snapshot(room) : null
   }
 
@@ -112,7 +144,7 @@ export class RoomManager {
     const message: ClientMessage = result.data
     if (message.type === 'join') {
       const code = message.roomCode.toUpperCase()
-      this.join(code, message.clientId, message.name, send)
+      await this.join(code, message.clientId, message.name, send)
       session.roomCode = code
       session.clientId = message.clientId
       return
@@ -136,19 +168,19 @@ export class RoomManager {
           this.handleReport(room, connection, message)
           return
         case 'playback':
-          this.handlePlayback(room, connection, message)
+          await this.handlePlayback(room, connection, message)
           return
         case 'playback:settings':
-          this.handlePlaybackSettings(room, message)
+          await this.handlePlaybackSettings(room, message)
           return
         case 'playlist:add':
           await this.handleAdd(room, connection, message)
           return
         case 'playlist:remove':
-          this.handleRemove(room, connection, message.songId)
+          await this.handleRemove(room, connection, message.songId)
           return
         case 'playlist:move':
-          this.handleMove(room, message.songId, message.toIndex)
+          await this.handleMove(room, message.songId, message.toIndex)
           return
         case 'track:ended': {
           const accepted =
@@ -158,12 +190,13 @@ export class RoomManager {
           )
           if (accepted) {
             this.advance(room, message.songId, connection.clientId)
+            await this.persist(room)
             this.broadcastState(room)
           }
           return
         }
         case 'seek:arrived':
-          this.handleSeekArrived(room, connection, message.anchorServerTime)
+          await this.handleSeekArrived(room, connection, message.anchorServerTime)
           return
       }
     } catch (error) {
@@ -172,15 +205,115 @@ export class RoomManager {
     }
   }
 
-  leaveSession(session: SocketSession): void {
+  async leaveSession(session: SocketSession): Promise<void> {
     if (session.roomCode && session.clientId) {
-      this.leave(session.roomCode, session.clientId, session.send)
+      await this.leave(session.roomCode, session.clientId, session.send)
     }
     session.roomCode = null
     session.clientId = null
   }
 
-  private leave(roomCode: string, clientId: string, send: SendFn): void {
+  async tick(): Promise<void> {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      const now = Date.now()
+      for (const [code, room] of [...this.rooms]) {
+        if (room.connections.size === 0) {
+          if (room.emptySince !== null && now - room.emptySince > ROOM_GRACE_MS) {
+            this.rooms.delete(code)
+            await this.removeStored(code)
+          }
+          continue
+        }
+        // Seek barrier backstop: resume even if a client never arrives
+        // (locked, embed-blocked, stalled tab). It sync-corrects afterwards.
+        if (
+          room.pendingSeek &&
+          now - room.pendingSeek.createdAt >= SEEK_BARRIER_TIMEOUT_MS
+        ) {
+          await this.resumePendingSeek(room)
+        }
+        const tick: ServerMessage = {
+          type: 'sync:tick',
+          playback: room.playback,
+          serverTime: now,
+        }
+        for (const connection of room.connections.values()) connection.send(tick)
+      }
+    } finally {
+      this.ticking = false
+    }
+  }
+
+  /** Cached room, else hydrate it from the store (single in-flight read per code). */
+  private async loadRoom(code: string): Promise<Room | null> {
+    const cached = this.rooms.get(code)
+    if (cached) return cached
+
+    const pending = this.loading.get(code)
+    if (pending) return pending
+
+    const load = this.hydrateRoom(code).finally(() => this.loading.delete(code))
+    this.loading.set(code, load)
+    return load
+  }
+
+  private async hydrateRoom(code: string): Promise<Room | null> {
+    let stored: StoredRoom | null
+    try {
+      stored = await this.store.load(code)
+    } catch (error) {
+      console.error(`[rooms] could not load room ${code}`, error)
+      return null
+    }
+    if (!stored) return null
+
+    // The grace timer may have elapsed while the server was down.
+    if (stored.emptySince !== null && Date.now() - stored.emptySince > ROOM_GRACE_MS) {
+      await this.removeStored(code)
+      return null
+    }
+
+    const room: Room = { ...stored, connections: new Map() }
+    this.rooms.set(code, room)
+
+    // A room stored without emptySince was occupied when the previous process
+    // stopped. It has no live connections here, so its grace window starts now.
+    if (room.emptySince === null) {
+      room.emptySince = Date.now()
+      await this.persist(room)
+    }
+    return room
+  }
+
+  private async existsStored(code: string): Promise<boolean> {
+    try {
+      return await this.store.exists(code)
+    } catch (error) {
+      console.error(`[rooms] could not check room ${code} in store`, error)
+      return false
+    }
+  }
+
+  private async persist(room: Room): Promise<void> {
+    room.updatedAt = Date.now()
+    try {
+      await this.store.save(toStoredRoom(room))
+    } catch (error) {
+      console.error(`[rooms] could not persist room ${room.code}`, error)
+    }
+  }
+
+  private async removeStored(code: string): Promise<void> {
+    try {
+      await this.store.remove(code)
+    } catch (error) {
+      console.error(`[rooms] could not remove room ${code}`, error)
+    }
+  }
+
+  private async leave(roomCode: string, clientId: string, send: SendFn): Promise<void> {
     const room = this.rooms.get(roomCode)
     if (!room) return
     const connection = room.connections.get(clientId)
@@ -190,6 +323,7 @@ export class RoomManager {
     if (room.connections.size === 0) {
       room.pendingSeek = null
       room.emptySince = Date.now()
+      await this.persist(room)
       return
     }
 
@@ -203,60 +337,26 @@ export class RoomManager {
       room.pendingSeek.expected.delete(clientId)
       room.pendingSeek.arrived.delete(clientId)
       if (room.pendingSeek.arrived.size >= room.pendingSeek.expected.size) {
-        this.resumePendingSeek(room)
+        await this.resumePendingSeek(room)
         return
       }
     }
+    await this.persist(room)
     this.broadcastState(room)
   }
 
-  tick(): void {
-    const now = Date.now()
-    for (const [code, room] of this.rooms) {
-      if (room.connections.size === 0) {
-        if (room.emptySince !== null && now - room.emptySince > ROOM_GRACE_MS) {
-          this.rooms.delete(code)
-        }
-        continue
-      }
-      // Seek barrier backstop: resume even if a client never arrives
-      // (locked, embed-blocked, stalled tab). It sync-corrects afterwards.
-      if (
-        room.pendingSeek &&
-        now - room.pendingSeek.createdAt >= SEEK_BARRIER_TIMEOUT_MS
-      ) {
-        this.resumePendingSeek(room)
-      }
-      const tick: ServerMessage = {
-        type: 'sync:tick',
-        playback: room.playback,
-        serverTime: now,
-      }
-      for (const connection of room.connections.values()) connection.send(tick)
-    }
-  }
-
-  private join(
+  private async join(
     code: string,
     clientId: string,
     name: string,
     send: SendFn,
-  ): void {
+  ): Promise<void> {
     const displayName = name.trim().slice(0, 24) || 'Guest'
-    let room = this.rooms.get(code)
+    let room = await this.loadRoom(code)
     if (!room) {
-      room = {
-        code,
-        hostId: clientId,
-        connections: new Map(),
-        playlist: [],
-        playback: stoppedPlayback(null),
-        autoplay: true,
-        loopQueue: false,
-        pendingSeek: null,
-        wasPlayingBeforeEmpty: false,
-        emptySince: null,
-      }
+      // Re-check the cache: a concurrent join may have created it while we awaited.
+      const existing = this.rooms.get(code)
+      room = existing ?? createRoom(code, clientId)
       this.rooms.set(code, room)
     }
 
@@ -273,6 +373,7 @@ export class RoomManager {
       lastDrift: null,
       lastCorrectAt: 0,
     })
+    await this.persist(room)
     const state = this.snapshot(room)
     send({ type: 'room:state', room: state })
     this.broadcastState(room, clientId)
@@ -283,6 +384,7 @@ export class RoomManager {
     connection: Connection,
     message: Extract<ClientMessage, { type: 'sync:report' }>,
   ): void {
+    // Per-connection sync diagnostics are ephemeral and deliberately not persisted.
     const now = Date.now()
     connection.lastReportAt = now
     const playback = room.playback
@@ -308,17 +410,22 @@ export class RoomManager {
     connection.send({ type: 'sync:correct', playback, serverTime: now })
   }
 
-  private handlePlaybackSettings(
+  private async handlePlaybackSettings(
     room: Room,
     message: Extract<ClientMessage, { type: 'playback:settings' }>,
-  ): void {
+  ): Promise<void> {
     if (message.autoplay === undefined && message.loopQueue === undefined) return
     if (message.autoplay !== undefined) room.autoplay = message.autoplay
     if (message.loopQueue !== undefined) room.loopQueue = message.loopQueue
+    await this.persist(room)
     this.broadcastState(room)
   }
 
-  private handleSeekArrived(room: Room, connection: Connection, anchorServerTime: number): void {
+  private async handleSeekArrived(
+    room: Room,
+    connection: Connection,
+    anchorServerTime: number,
+  ): Promise<void> {
     const pending = room.pendingSeek
     if (!pending || pending.anchorServerTime !== anchorServerTime) return
     if (!pending.expected.has(connection.clientId) || pending.arrived.has(connection.clientId)) {
@@ -326,11 +433,13 @@ export class RoomManager {
     }
     pending.arrived.add(connection.clientId)
     if (pending.arrived.size >= pending.expected.size) {
-      this.resumePendingSeek(room)
+      await this.resumePendingSeek(room)
+    } else {
+      await this.persist(room)
     }
   }
 
-  private resumePendingSeek(room: Room): void {
+  private async resumePendingSeek(room: Room): Promise<void> {
     const pending = room.pendingSeek
     if (!pending) return
     room.pendingSeek = null
@@ -340,14 +449,15 @@ export class RoomManager {
       position: pending.target,
       anchorServerTime: Date.now(),
     }
+    await this.persist(room)
     this.broadcastState(room)
   }
 
-  private handlePlayback(
+  private async handlePlayback(
     room: Room,
     connection: Connection,
     message: Extract<ClientMessage, { type: 'playback' }>,
-  ): void {
+  ): Promise<void> {
     const now = Date.now()
     const playback = room.playback
     const currentIndex = playback.songId
@@ -483,6 +593,7 @@ export class RoomManager {
       }
     }
 
+    await this.persist(room)
     this.broadcastState(room)
   }
 
@@ -535,10 +646,15 @@ export class RoomManager {
       }
     }
 
+    await this.persist(room)
     this.broadcastState(room)
   }
 
-  private handleRemove(room: Room, connection: Connection, songId: string): void {
+  private async handleRemove(
+    room: Room,
+    connection: Connection,
+    songId: string,
+  ): Promise<void> {
     const index = room.playlist.findIndex((s) => s.id === songId)
     if (index < 0) return
 
@@ -565,10 +681,15 @@ export class RoomManager {
       }
     }
 
+    await this.persist(room)
     this.broadcastState(room)
   }
 
-  private handleMove(room: Room, songId: string, toIndex: number): void {
+  private async handleMove(
+    room: Room,
+    songId: string,
+    toIndex: number,
+  ): Promise<void> {
     const fromIndex = room.playlist.findIndex((s) => s.id === songId)
     if (fromIndex < 0) return
     const target = Math.max(0, Math.min(toIndex, room.playlist.length - 1))
@@ -577,6 +698,7 @@ export class RoomManager {
     const [song] = room.playlist.splice(fromIndex, 1)
     room.playlist.splice(target, 0, song!)
     // Playback tracks songId, so moving items never interrupts the current track.
+    await this.persist(room)
     this.broadcastState(room)
   }
 

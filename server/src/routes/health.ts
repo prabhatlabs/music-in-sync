@@ -1,5 +1,8 @@
 import { Hono } from 'hono'
+import type { StoreKind } from '../data'
 
-export const healthRoutes = new Hono()
-
-healthRoutes.get('/health', (c) => c.json({ ok: true }))
+export function createHealthRoutes(store: StoreKind): Hono {
+  const app = new Hono()
+  app.get('/health', (c) => c.json({ ok: true, store }))
+  return app
+}
