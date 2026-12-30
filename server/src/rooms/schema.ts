@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { VIDEO_ID_PATTERN } from '@music-in-sync/shared'
 
+const thumbnailSchema = z.object({
+  url: z.string().url(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  size: z.enum(['sm', 'lg']),
+})
+
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('join'),
@@ -24,7 +31,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     videoId: z.string().regex(VIDEO_ID_PATTERN),
     title: z.string().max(200).optional(),
     artist: z.string().max(120).optional(),
-    thumbnail: z.string().url().optional(),
+    thumbnail: z.array(thumbnailSchema).max(2).optional(),
     duration: z.string().max(20).nullable().optional(),
   }),
   z.object({ type: z.literal('playlist:remove'), songId: z.string().uuid() }),

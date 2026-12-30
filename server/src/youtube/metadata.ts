@@ -1,4 +1,5 @@
 import type { VideoMetadata } from '@music-in-sync/shared'
+import { defaultThumbnails } from './thumbnails'
 
 export function fetchMetadata(videoId: string): Promise<VideoMetadata> {
   return (async () => {
@@ -12,7 +13,6 @@ export function fetchMetadata(videoId: string): Promise<VideoMetadata> {
     const data = (await res.json()) as {
       title?: string
       author_name?: string
-      thumbnail_url?: string
       html?: string
     }
     const titleFromHtml = /title="([^"]+)"/.exec(data.html ?? '')?.[1]
@@ -28,7 +28,7 @@ export function fetchMetadata(videoId: string): Promise<VideoMetadata> {
       videoId,
       title: decodeHtmlEntities(data.title ?? titleFromHtml ?? videoId),
       artist: data.author_name ?? 'YouTube',
-      thumbnail: data.thumbnail_url ?? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+      thumbnail: defaultThumbnails(videoId),
     }
   })()
 }

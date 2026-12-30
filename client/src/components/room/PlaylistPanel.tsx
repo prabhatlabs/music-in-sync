@@ -85,7 +85,8 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                       onClick={() => send({ type: 'playback', action: 'jump', songId: song.id })}
                     >
                       <CoverImage
-                        src={song.thumbnail}
+                        thumbnails={song.thumbnail}
+                        size="sm"
                         alt=""
                         draggable={false}
                         className="size-10 rounded object-cover"

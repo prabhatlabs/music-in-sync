@@ -1,3 +1,15 @@
+import { CoverImage } from '@/components/player/CoverImage'
+import { VideoPlayer } from '@/components/player/VideoPlayer'
+import { AddSongDialog } from '@/components/room/AddSongDialog'
+import { PlaylistPanel } from '@/components/room/PlaylistPanel'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import { Slider } from '@/components/ui/slider'
+import { formatTime } from '@/lib/api'
+import { usePlayerStore } from '@/stores/playerStore'
+import { useRoomStore } from '@/stores/roomStore'
 import {
   Crown,
   ExternalLink,
@@ -7,6 +19,7 @@ import {
   Music2,
   Pause,
   Play,
+  Plus,
   Repeat,
   SkipBack,
   SkipForward,
@@ -14,18 +27,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { AddSongDialog } from '@/components/room/AddSongDialog'
-import { CoverImage } from '@/components/player/CoverImage'
-import { PlaylistPanel } from '@/components/room/PlaylistPanel'
-import { VideoPlayer } from '@/components/player/VideoPlayer'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { Slider } from '@/components/ui/slider'
-import { formatTime } from '@/lib/api'
-import { usePlayerStore } from '@/stores/playerStore'
-import { useRoomStore } from '@/stores/roomStore'
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
@@ -109,6 +110,7 @@ export function RoomView() {
                   <Music2 className="size-10 opacity-40" />
                   <p className="text-sm">Add a song to start playing together</p>
                   <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}>
+                    <Plus />
                     Add a song
                   </Button>
                 </div>
@@ -119,7 +121,8 @@ export function RoomView() {
               <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-card to-muted/60 p-6 text-center">
                 {currentSong ? (
                   <CoverImage
-                    src={currentSong.thumbnail}
+                    thumbnails={currentSong.thumbnail}
+                    size="lg"
                     alt=""
                     className="size-40 rounded-xl object-cover shadow-lg ring-1 ring-foreground/10 sm:size-48"
                   />
@@ -184,7 +187,7 @@ export function RoomView() {
             )}
           </Card>
 
-          <Card className="p-4">
+          <Card className="p-4 gap-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="truncate font-heading text-xl font-semibold">
@@ -202,7 +205,7 @@ export function RoomView() {
               </Badge>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 mt-2">
               <Slider
                 value={[duration > 0 ? Math.min(displayTime, duration) : 0]}
                 max={duration || 1}

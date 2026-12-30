@@ -1,11 +1,18 @@
 export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 
+export interface Thumbnail {
+  url: string
+  width: number
+  height: number
+  size: "sm" | "lg"
+}
+
 export interface Song {
   id: string
   videoId: string
   title: string
   artist: string
-  thumbnail: string
+  thumbnail: Thumbnail[]
   duration: string | null
   addedBy: string
 }
@@ -47,7 +54,7 @@ export interface SearchResult {
   title: string
   artist: string
   duration: string | null
-  thumbnail: string
+  thumbnail: Thumbnail[]
 }
 
 export type ClientMessage =
@@ -65,7 +72,7 @@ export type ClientMessage =
       videoId: string
       title?: string
       artist?: string
-      thumbnail?: string
+      thumbnail?: Thumbnail[]
       duration?: string | null
     }
   | { type: 'playlist:remove'; songId: string }
@@ -110,5 +117,5 @@ export interface VideoMetadata {
   videoId: string
   title: string
   artist: string
-  thumbnail: string
+  thumbnail: Thumbnail[]
 }

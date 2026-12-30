@@ -1,4 +1,4 @@
-import type { SearchResult } from '@music-in-sync/shared'
+import type { SearchResult, Thumbnail } from '@music-in-sync/shared'
 import { Link2, Loader2, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -20,7 +20,7 @@ export interface AddSongPayload {
   videoId: string
   title?: string
   artist?: string
-  thumbnail?: string
+  thumbnail?: Thumbnail[]
   duration?: string | null
 }
 
@@ -130,32 +130,34 @@ export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps)
           </TabsList>
 
           <TabsContent value="search" className="mt-3 flex min-h-0 flex-col gap-3">
-            <form className="flex shrink-0 gap-2" onSubmit={onSubmitSearch}>
+            <form className="flex shrink-0 gap-2 px-1" onSubmit={onSubmitSearch}>
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Song, artist, or album…"
                 autoFocus
               />
-              <Button type="submit" disabled={searching || query.trim().length < 2}>
+              <Button type="submit" size='icon' disabled={searching || query.trim().length < 2}>
                 {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
               </Button>
             </form>
 
-            <ScrollArea className="h-[min(20rem,45svh)] min-h-0 min-w-0 pr-3">
+            <ScrollArea className="h-[min(20rem,45svh)] min-h-0 min-w-0">
               {results.length > 0 ? (
                 <div className="space-y-1">
                   {results.map((result) => (
                     <div
                       key={result.videoId}
                       className="flex items-center gap-3 rounded-md p-2 hover:bg-accent"
+                      onClick={() => addResult(result)}
                     >
                       <CoverImage
-                        src={result.thumbnail}
+                        thumbnails={result.thumbnail}
+                        size="sm"
                         alt=""
                         className="size-11 shrink-0 rounded object-cover"
                       />
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 cursor-default">
                         <p className="truncate text-sm font-medium">{result.title}</p>
                         <p className="truncate text-xs text-muted-foreground">
                           {result.artist}
@@ -166,7 +168,6 @@ export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps)
                         size="icon"
                         variant="ghost"
                         aria-label={`Add ${result.title}`}
-                        onClick={() => addResult(result)}
                       >
                         <Plus className="size-4" />
                       </Button>
@@ -186,7 +187,7 @@ export function AddSongDialog({ open, onOpenChange, onAdd }: AddSongDialogProps)
           </TabsContent>
 
           <TabsContent value="link" className="mt-3 min-h-0">
-            <form className="space-y-3" onSubmit={(e) => void addByLink(e)}>
+            <form className="space-y-3 px-1" onSubmit={(e) => void addByLink(e)}>
               <Input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}

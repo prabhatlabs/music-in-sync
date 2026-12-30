@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { parseVideoId } from '../youtube/parse'
 import { fetchMetadata } from '../youtube/metadata'
 import { searchYouTube } from '../youtube/search'
+import { defaultThumbnails } from '../youtube/thumbnails'
 
 export function createMediaRoutes(): Hono {
   const app = new Hono()
@@ -30,7 +31,7 @@ export function createMediaRoutes(): Hono {
         videoId,
         title: videoId,
         artist: 'YouTube',
-        thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        thumbnail: defaultThumbnails(videoId),
       })
     }
   })

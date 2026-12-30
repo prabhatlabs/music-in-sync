@@ -5,9 +5,10 @@ import type {
   RoomState,
   ServerMessage,
   Song,
+  Thumbnail,
 } from '@music-in-sync/shared'
 import { expectedPosition } from '@music-in-sync/shared'
-import { fetchMetadata } from '../youtube'
+import { defaultThumbnails, fetchMetadata } from '../youtube'
 import { clientMessageSchema } from './schema'
 import {
   CODE_ALPHABET,
@@ -490,14 +491,12 @@ export class RoomManager {
     connection: Connection,
     message: Extract<ClientMessage, { type: 'playlist:add' }>,
   ): Promise<void> {
-    let metadata: { title: string; artist: string; thumbnail: string }
+    let metadata: { title: string; artist: string; thumbnail: Thumbnail[] }
     if (message.title) {
       metadata = {
         title: message.title,
         artist: message.artist ?? 'YouTube',
-        thumbnail:
-          message.thumbnail ??
-          `https://i.ytimg.com/vi/${message.videoId}/mqdefault.jpg`,
+        thumbnail: message.thumbnail ?? defaultThumbnails(message.videoId),
       }
     } else {
       try {
@@ -506,7 +505,7 @@ export class RoomManager {
         metadata = {
           title: message.videoId,
           artist: 'YouTube',
-          thumbnail: `https://i.ytimg.com/vi/${message.videoId}/mqdefault.jpg`,
+          thumbnail: defaultThumbnails(message.videoId),
         }
       }
     }

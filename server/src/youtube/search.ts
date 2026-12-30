@@ -1,5 +1,6 @@
 import type { SearchResult } from '@music-in-sync/shared'
 import { VIDEO_ID_PATTERN } from '@music-in-sync/shared'
+import { parseThumbnails } from './thumbnails'
 
 interface InnertubeResponse {
   contents?: {
@@ -27,7 +28,9 @@ interface VideoRenderer {
     simpleText?: string
     accessibility?: { accessibilityData?: { label?: string } }
   }
-  thumbnail?: { thumbnails?: Array<{ url?: string }> }
+  thumbnail?: {
+    thumbnails?: Array<{ url?: string; width?: number; height?: number }>
+  }
 }
 
 const searchCache = new Map<string, { results: SearchResult[]; expires: number }>()
@@ -90,10 +93,7 @@ export async function searchYouTube(query: string): Promise<SearchResult[]> {
         video.lengthText?.simpleText ??
         video.lengthText?.accessibility?.accessibilityData?.label ??
         null
-      const thumbnails = video.thumbnail?.thumbnails ?? []
-      const thumbnail =
-        thumbnails.at(-1)?.url ??
-        `https://i.ytimg.com/vi/${video.videoId}/mqdefault.jpg`
+      const thumbnail = parseThumbnails(video.videoId, video.thumbnail?.thumbnails)
 
       results.push({ videoId: video.videoId, title, artist, duration, thumbnail })
       if (results.length >= 12) break
