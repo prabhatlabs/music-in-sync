@@ -29,7 +29,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
   }
 
   return (
-    <Card className="flex h-fit flex-col py-2">
+    <Card className="flex h-fit flex-col py-2 z-50">
       <CardHeader className="flex items-center justify-between gap-2 space-y-0 pr-2">
         <div className="flex items-center gap-2">
           <ListMusic className="size-5 text-primary" />

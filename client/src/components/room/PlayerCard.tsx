@@ -9,9 +9,9 @@ interface PlayerCardProps {
 
 export default function PlayerCard({ onAddClick }: PlayerCardProps) {
   return (
-    <Card className="overflow-hidden p-0">
+    <Card className="overflow-visible p-0">
       <VideoSection onAddClick={onAddClick} />
-      <div className="space-y-2 p-4 pt-0">
+      <div className="relative z-10 space-y-2 p-4 pt-0">
         <TrackInfoSection />
         <TransportControls />
       </div>

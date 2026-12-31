@@ -3,9 +3,11 @@ import { isEmbedBlockedError } from '@music-in-sync/shared'
 import { ExternalLink, Headphones, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
 import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
+import { AmbienceGlow } from '@/components/room/player/AmbienceGlow'
 import { AudioGradientBackground } from '@/components/room/player/AudioGradientBackground'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import type { ThemePalette } from '@/lib/imageColors'
 import { useImagePalette } from '@/lib/imageColors'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -16,16 +18,16 @@ interface VideoSectionProps {
 
 interface AudioOnlyViewProps {
   song: Song | null
+  palette: ThemePalette
   canControl: boolean
   onAddClick: () => void
 }
 
-function AudioOnlyView({ song, canControl, onAddClick }: AudioOnlyViewProps) {
-  const palette = useImagePalette(song?.thumbnail)
+function AudioOnlyView({ song, palette, canControl, onAddClick }: AudioOnlyViewProps) {
   const hasCover = (song?.thumbnail.length ?? 0) > 0
 
   return (
-    <div className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
+    <div className="relative z-10 flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-t-xl p-6 text-center">
       <AudioGradientBackground palette={palette} />
 
       <div className="relative flex flex-col items-center gap-4">
@@ -78,22 +80,42 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
   const embedError = usePlayerStore((s) => s.embedError)
   const audioOnly = usePlayerStore((s) => s.audioOnly)
 
+  const currentSong = room?.playlist.find((s) => s.id === room.playback.songId) ?? null
+  const palette = useImagePalette(currentSong?.thumbnail)
+
   if (!room) return null
 
   const { playback } = room
   const canControl = room.controlMode === 'all' || room.hostId === clientId
-  const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
   const videoId = playback.videoId
   const embedBlocked = isEmbedBlockedError(embedError)
 
+  // Ambient halo intensity: full while playing, dimmed when paused or still
+  // locked behind the tap-to-enable overlay, off for embed-blocked errors
+  // and when nothing is loaded (the fallback palette is a muddy grey tint).
+  const ambientOpacity =
+    !currentSong || embedBlocked ? 0 : videoId && !unlocked ? 0.25 : playback.isPlaying ? 1 : 0.55
+  const ambientPlaying = playback.isPlaying && unlocked && !embedBlocked && !!currentSong
+
   return (
-    <div className="relative aspect-video w-full">
+    <div className="relative isolate aspect-video w-full">
+      {ambientOpacity > 0 && (
+        <AmbienceGlow
+          key={`${audioOnly ? 'audio' : 'video'}-${currentSong?.id ?? 'none'}`}
+          palette={palette}
+          thumbnails={currentSong?.thumbnail}
+          variant={audioOnly ? 'audio' : 'video'}
+          playing={ambientPlaying}
+          opacity={ambientOpacity}
+        />
+      )}
+
       {videoId ? (
         <div
           className={
             audioOnly
               ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
-              : 'relative aspect-video w-full bg-black'
+              : 'relative z-10 aspect-video w-full overflow-hidden rounded-t-xl bg-black'
           }
           aria-hidden={audioOnly || undefined}
         >
@@ -101,7 +123,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
         </div>
       ) : (
         !audioOnly && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+          <div className="relative bg-linear-to-b from-60% from-secondary/40 z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-xl text-center text-muted-foreground">
             <Music2 className="size-10 opacity-40" />
             <p className="text-sm">Add a song to start playing together</p>
             <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
@@ -115,13 +137,14 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
       {audioOnly && (
         <AudioOnlyView
           song={currentSong}
+          palette={palette}
           canControl={canControl}
           onAddClick={onAddClick}
         />
       )}
 
       {videoId && !unlocked && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/75 p-6 text-center backdrop-blur-sm">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-xl bg-black/75 p-6 text-center backdrop-blur-sm">
           <Volume2 className="size-10 text-white" />
           <div className="max-w-sm space-y-1">
             <p className="text-lg font-semibold text-white">Tap to enable audio</p>
@@ -138,7 +161,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
       )}
 
       {videoId && unlocked && embedBlocked && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/85 p-6 text-center">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-xl bg-black/85 p-6 text-center">
           <p className="max-w-sm text-sm text-white/90">
             This video can&apos;t be embedded in the player. Open it on YouTube Music or skip to
             the next song.

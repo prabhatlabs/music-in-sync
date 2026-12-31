@@ -301,9 +301,111 @@
   );
 }
 
+/* Ambient halo behind the player stage (see AmbienceGlow). The two nested
+   single-axis masks multiply their alpha, fading the blurred layers to
+   exactly 0 at every wrapper edge over the full spill width, with an eased
+   multi-stop falloff — no hard rectangle against the page background.
+   --ambient-spill must match the -inset-* distances in AmbienceGlow.
+   Only transform/opacity animate — animating the blur filter would jank. */
+@keyframes ambient-breathe {
+  0%,
+  100% {
+    transform: scale(1.03);
+  }
+  50% {
+    transform: scale(1.09);
+  }
+}
+
+@keyframes ambient-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ambient-spill {
+  --ambient-spill: 40px;
+}
+
+@media (min-width: 640px) {
+  .ambient-spill {
+    --ambient-spill: 80px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ambient-spill {
+    --ambient-spill: 96px;
+  }
+}
+
+.ambient-mask-y {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    black var(--ambient-spill),
+    black calc(100% - var(--ambient-spill)),
+    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    black var(--ambient-spill),
+    black calc(100% - var(--ambient-spill)),
+    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    transparent 100%
+  );
+}
+
+.ambient-mask-x {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    black var(--ambient-spill),
+    black calc(100% - var(--ambient-spill)),
+    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    black var(--ambient-spill),
+    black calc(100% - var(--ambient-spill)),
+    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    transparent 100%
+  );
+}
+
+.ambient-breathe {
+  animation: ambient-breathe 10s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.ambient-thumb-enter {
+  animation: ambient-fade-in 0.8s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .audio-gradient-base,
-  .audio-liquid {
+  .audio-liquid,
+  .ambient-breathe,
+  .ambient-thumb-enter {
     animation: none;
   }
 }

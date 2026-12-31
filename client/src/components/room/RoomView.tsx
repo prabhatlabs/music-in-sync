@@ -49,7 +49,7 @@ export function RoomView() {
   }
 
   return (
-    <div className="flex-1">
+    <div className="flex-1 overflow-x-clip">
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="space-y-4">
           <PlayerCard onAddClick={() => open('addSong')} />
