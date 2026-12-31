@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router'
 import { Toaster } from '@/components/ui/sonner'
 import { AppHeader } from '@/components/layout/AppHeader'
+import { DialogHost } from '@/components/dialogs/DialogHost'
 
 export function RootLayout() {
   return (
@@ -10,6 +11,7 @@ export function RootLayout() {
         <Outlet />
       </div>
       <Toaster position="bottom-right" richColors />
+      <DialogHost />
     </div>
   )
 }

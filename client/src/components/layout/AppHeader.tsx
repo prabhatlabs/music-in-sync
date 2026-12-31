@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/layout/mode-toggle'
+import { useDialog } from '@/hooks/useDialog'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 
@@ -20,6 +21,8 @@ export function AppHeader() {
 
   const audioOnly = usePlayerStore((s) => s.audioOnly)
   const toggleAudioOnly = usePlayerStore((s) => s.toggleAudioOnly)
+
+  const { open } = useDialog()
 
   const [copied, setCopied] = useState(false)
 
@@ -59,10 +62,17 @@ export function AppHeader() {
         <nav className="flex flex-wrap items-center gap-2">
           {showRoomActions && (
             <>
-              <Badge variant={status === 'connected' ? 'success' : 'destructive'} className="gap-1.5">
-                <Radio className="size-3" />
-                {room!.members.length || '-'}
-              </Badge>
+              <button
+                type="button"
+                onClick={() => open('members')}
+                aria-label="Show room members"
+                className="inline-flex"
+              >
+                <Badge variant={status === 'connected' ? 'success' : 'destructive'} className="gap-1.5 cursor-pointer">
+                  <Radio className="size-3" />
+                  {room!.members.length || '-'}
+                </Badge>
+              </button>
 
               <Button variant="outline" size="default" onClick={() => void copyInvite()}>
                 {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}

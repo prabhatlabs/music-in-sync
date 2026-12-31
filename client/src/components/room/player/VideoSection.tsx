@@ -3,15 +3,14 @@ import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 
-interface VideoCardProps {
+interface VideoSectionProps {
   onAddClick: () => void
 }
 
-export default function VideoCard({ onAddClick }: VideoCardProps) {
+export function VideoSection({ onAddClick }: VideoSectionProps) {
   const room = useRoomStore((s) => s.room)
   const send = useRoomStore((s) => s.send)
 
@@ -29,29 +28,26 @@ export default function VideoCard({ onAddClick }: VideoCardProps) {
     embedError === 101 || embedError === 150 || embedError === 100 || embedError === 2
 
   return (
-    <Card className="relative overflow-hidden p-0">
-      {/* Keep the player mounted in both modes so toggling never interrupts playback. */}
-      <div
-        className={
-          audioOnly
-            ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
-            : 'relative aspect-video w-full bg-black'
-        }
-        aria-hidden={audioOnly}
-      >
-        {videoId ? (
-          <VideoPlayer videoId={videoId} songId={playback.songId} />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-            <Music2 className="size-10 opacity-40" />
-            <p className="text-sm">Add a song to start playing together</p>
-            <Button size="sm" variant="secondary" onClick={onAddClick}>
-              <Plus />
-              Add a song
-            </Button>
-          </div>
-        )}
-      </div>
+    <div
+      className={
+        audioOnly
+          ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
+          : 'relative aspect-video w-full bg-black'
+      }
+      aria-hidden={audioOnly}
+    >
+      {videoId ? (
+        <VideoPlayer videoId={videoId} songId={playback.songId} />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+          <Music2 className="size-10 opacity-40" />
+          <p className="text-sm">Add a song to start playing together</p>
+          <Button size="sm" variant="secondary" onClick={onAddClick}>
+            <Plus />
+            Add a song
+          </Button>
+        </div>
+      )}
 
       {audioOnly && (
         <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-card to-muted/60 p-6 text-center">
@@ -121,6 +117,6 @@ export default function VideoCard({ onAddClick }: VideoCardProps) {
           </div>
         </div>
       )}
-    </Card>
+    </div>
   )
 }

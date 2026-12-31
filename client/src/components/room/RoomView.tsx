@@ -1,14 +1,11 @@
-import { AddSongDialog } from '@/components/room/AddSongDialog'
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
 import { Button } from '@/components/ui/button'
 import { useRoomStore } from '@/stores/roomStore'
+import { useDialog } from '@/hooks/useDialog'
 import { Loader2 } from 'lucide-react'
-import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import ControlsCard from './ControlsCard'
+import PlayerCard from './PlayerCard'
 import LyricsCard from './LyricsCard'
-import MembersCard from './MembersCard'
-import VideoCard from './VideoCard'
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
@@ -16,7 +13,7 @@ export function RoomView() {
   const status = useRoomStore((s) => s.status)
   const closeRoom = useRoomStore((s) => s.closeRoom)
 
-  const [addOpen, setAddOpen] = useState(false)
+  const { open } = useDialog()
   const navigate = useNavigate()
 
   if (!room || !roomCode) {
@@ -37,16 +34,12 @@ export function RoomView() {
     <div className="flex-1">
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
-          <VideoCard onAddClick={() => setAddOpen(true)} />
-          <ControlsCard />
+          <PlayerCard onAddClick={() => open('addSong')} />
           <LyricsCard />
-          <MembersCard />
         </div>
 
-        <PlaylistPanel onAddClick={() => setAddOpen(true)} />
+        <PlaylistPanel onAddClick={() => open('addSong')} />
       </main>
-
-      <AddSongDialog open={addOpen} onOpenChange={setAddOpen} />
     </div>
   )
 }
