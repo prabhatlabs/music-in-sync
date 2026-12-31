@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import ControlsCard from './ControlsCard'
+import LyricsCard from './LyricsCard'
 import MembersCard from './MembersCard'
 import VideoCard from './VideoCard'
 
@@ -38,6 +39,7 @@ export function RoomView() {
         <div className="space-y-4">
           <VideoCard onAddClick={() => setAddOpen(true)} />
           <ControlsCard />
+          <LyricsCard />
           <MembersCard />
         </div>
 

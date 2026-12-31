@@ -39,6 +39,7 @@ interface PlayerStore {
   updateScrub: (time: number) => void
   commitScrub: (time: number) => void
   cancelScrub: () => void
+  seekTo: (time: number) => void
   toggleAudioOnly: () => void
 }
 
@@ -274,6 +275,29 @@ function tryDirectLoad(videoId: string, songId: string | null): boolean {
   } catch {
     return false
   }
+}
+
+/** Seek locally and broadcast the shared seek. Local pause avoids fighting
+ *  the server's seek barrier while other members converge. */
+function applySeek(time: number): void {
+  lastSeekAt = Date.now()
+  if (instance) {
+    const actual = instance.currentTime() ?? 0
+    if (Math.abs(actual - time) > 0.5) {
+      try {
+        instance.currentTime(Math.max(0, time))
+      } catch {
+        // ignore
+      }
+    }
+    lastPauseAt = Date.now()
+    try {
+      instance.pause()
+    } catch {
+      // ignore
+    }
+  }
+  useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
 }
 
 /** Report the current track ended (once per song+anchor), letting the
@@ -654,29 +678,16 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     // anchor it just broadcast. It also pauses locally right away: the
     // server turns a playing seek into a barrier — the room stays paused at
     // the target until every client reports convergence, then resumes.
-    if (wasScrubbing) {
-      lastSeekAt = Date.now()
-      if (instance) {
-        const actual = instance.currentTime() ?? 0
-        if (Math.abs(actual - time) > 0.5) {
-          try {
-            instance.currentTime(Math.max(0, time))
-          } catch {
-            // ignore
-          }
-        }
-        lastPauseAt = Date.now()
-        try {
-          instance.pause()
-        } catch {
-          // ignore
-        }
-      }
-      useRoomStore.getState().send({ type: 'playback', action: 'seek', position: time })
-    }
+    if (wasScrubbing) applySeek(time)
   },
 
   cancelScrub: () => set({ isScrubbing: false, scrubTime: get().currentTime }),
+
+  seekTo: (time) => {
+    const target = Math.max(0, time)
+    set({ isScrubbing: false, scrubTime: target, currentTime: target })
+    applySeek(target)
+  },
 
   toggleAudioOnly: () => {
     const next = !get().audioOnly

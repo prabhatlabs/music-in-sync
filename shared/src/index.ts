@@ -119,3 +119,37 @@ export interface VideoMetadata {
   artist: string
   thumbnail: Thumbnail[]
 }
+
+export interface LyricLine {
+  /** Start time of the line in milliseconds from the start of the track. */
+  timeMs: number
+  text: string
+}
+
+export type LyricsSource = 'lrclib' | 'youtube' | 'lyrics.ovh'
+
+export type LyricsResult =
+  | {
+      status: 'found'
+      kind: 'synced'
+      source: LyricsSource
+      trackName: string
+      artistName: string
+      syncedLines: LyricLine[]
+      plainLyrics: string | null
+    }
+  | {
+      status: 'found'
+      kind: 'plain'
+      source: LyricsSource
+      trackName: string
+      artistName: string
+      plainLyrics: string
+    }
+  | {
+      status: 'instrumental'
+      source: LyricsSource
+      trackName: string
+      artistName: string
+    }
+  | { status: 'not-found' }

@@ -41,3 +41,14 @@ Other scripts: `bun run typecheck`, `bun run build`.
 - **Search** auto-searches 2 seconds after you stop typing (or press Enter immediately); results scroll inside the dialog so the window never overflows.
 - **Seeking** sends a single position update when you release the slider, so other listeners only see the final point.
 - Search uses YouTube's public Innertube endpoint (no API key) and link metadata uses YouTube oEmbed. Both are unofficial/keyless and may need maintenance if YouTube changes them.
+
+## Lyrics
+
+- Lyrics for the currently playing track are shown in the main room column. The server proxies lookups through `GET /api/lyrics?title=…&artist=…&duration=…&videoId=…` (the `videoId` is optional and supplied by the client for the current song) so provider requests stay behind a validating, caching, rate-limited endpoint.
+- **LRCLIB** is the primary provider. The server normalizes noisy YouTube titles and channel names, tries LRCLIB's signature lookup first, and ranks search candidates when needed. Synced (timestamped) lyrics are used only when the track duration is within ±2 seconds, so lines stay aligned; otherwise plain LRCLIB lyrics are shown. LRCLIB instrumental results stop the lookup immediately.
+- **YouTube Music** is an additional best-effort fallback keyed to the currently playing `videoId`. It is tried when LRCLIB has no synced result; timed lyrics are used only when every non-empty line has complete timing, otherwise they are treated as plain. YouTube Music is tried ahead of Lyrics.ovh, and failures or timeouts are ignored so they never break the remaining providers. Its lyrics endpoint is unofficial and may rate-limit or change without notice.
+- **Provider priority**: LRCLIB synced → YouTube Music synced → LRCLIB plain → YouTube Music plain → Lyrics.ovh plain, then no match.
+- **Synced view**: the active line follows the room playback clock and auto-scrolls; scrolling manually pauses auto-scroll until **Jump to current** or clicking a line. Clicking a line seeks the whole room using the existing shared seek flow.
+- **Lyrics.ovh** is an optional plain-text last-resort fallback. It has no timestamps or duration matching.
+- The card reports loading, synced, plain ("Not synced"), instrumental, no-match, and temporary service-unavailable states (with retry cooldown when the provider sends `Retry-After`). The source attribution shows LRCLIB, YouTube Music, or Lyrics.ovh. Lyrics are derived data and are not persisted in rooms.
+- LRCLIB asks clients to identify themselves. Set `LRCLIB_USER_AGENT` in `.env` to include your app version and a project/contact URL (see `.env.example`); the default is `music-in-sync/1.0`.
