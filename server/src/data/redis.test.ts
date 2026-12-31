@@ -36,6 +36,8 @@ function sampleRoom(overrides: Partial<StoredRoom> = {}): StoredRoom {
     },
     autoplay: true,
     loopQueue: false,
+    maxMembers: 20,
+    controlMode: 'all',
     pendingSeek: {
       anchorServerTime: 1_700_000_000_500,
       target: 42,

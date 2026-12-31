@@ -43,6 +43,7 @@ function RetryButton({
 
 export default function LyricsCard() {
   const room = useRoomStore((s) => s.room)
+  const clientId = useRoomStore((s) => s.clientId)
   const clockOffset = useRoomStore((s) => s.clockOffset)
   const seekTo = usePlayerStore((s) => s.seekTo)
   const playerDuration = usePlayerStore((s) => s.duration)
@@ -121,7 +122,11 @@ export default function LyricsCard() {
             lines={result.syncedLines}
             playback={room.playback}
             clockOffset={clockOffset}
-            onSeek={seekTo}
+            onSeek={
+              room && (room.controlMode === 'all' || room.hostId === clientId)
+                ? seekTo
+                : () => {}
+            }
           />
         ) : null
       ) : (

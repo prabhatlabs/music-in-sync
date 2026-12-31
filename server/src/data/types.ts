@@ -21,6 +21,8 @@ export interface StoredRoom {
   playback: PlaybackState
   autoplay: boolean
   loopQueue: boolean
+  maxMembers: number
+  controlMode: 'all' | 'host'
   pendingSeek: StoredPendingSeek | null
   wasPlayingBeforeEmpty: boolean
   emptySince: number | null

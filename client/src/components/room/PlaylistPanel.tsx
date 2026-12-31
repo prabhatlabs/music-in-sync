@@ -13,10 +13,13 @@ interface PlaylistPanelProps {
 }
 
 export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
-  const playlist = useRoomStore((s) => s.room?.playlist ?? [])
-  const currentSongId = useRoomStore((s) => s.room?.playback.songId ?? null)
-  const isPlaying = useRoomStore((s) => s.room?.playback.isPlaying ?? false)
+  const room = useRoomStore((s) => s.room)
+  const clientId = useRoomStore((s) => s.clientId)
+  const playlist = room?.playlist ?? []
+  const currentSongId = room?.playback.songId ?? null
+  const isPlaying = room?.playback.isPlaying ?? false
   const send = useRoomStore((s) => s.send)
+  const canControl = !room || room.controlMode === 'all' || room.hostId === clientId
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
 
   function move(from: number, to: number) {
@@ -33,7 +36,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
           <CardTitle className="font-heading">Queue</CardTitle>
           <Badge variant="secondary">{playlist.length}</Badge>
         </div>
-        <Button size="sm" onClick={onAddClick}>
+        <Button size="sm" onClick={onAddClick} disabled={!canControl}>
           <Plus className="size-4" />
           Add
         </Button>
@@ -58,8 +61,8 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                 return (
                   <li
                     key={song.id}
-                    draggable
-                    onDragStart={() => setDraggedIndex(index)}
+                    draggable={canControl}
+                    onDragStart={() => canControl && setDraggedIndex(index)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault()
@@ -85,6 +88,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                       }
                       title={isCurrent ? `Restart ${song.title}` : `Play ${song.title} now`}
                       onClick={() => send({ type: 'playback', action: 'jump', songId: song.id })}
+                      disabled={!canControl}
                     >
                       <CoverImage
                         thumbnails={song.thumbnail}
@@ -116,7 +120,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                         variant="ghost"
                         className="size-7"
                         aria-label="Move up"
-                        disabled={index === 0}
+                        disabled={!canControl || index === 0}
                         onClick={() => move(index, index - 1)}
                       >
                         <ArrowUp className="size-3.5" />
@@ -126,7 +130,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                         variant="ghost"
                         className="size-7"
                         aria-label="Move down"
-                        disabled={index === playlist.length - 1}
+                        disabled={!canControl || index === playlist.length - 1}
                         onClick={() => move(index, index + 1)}
                       >
                         <ArrowDown className="size-3.5" />
@@ -136,6 +140,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                         variant="ghost"
                         className="size-7 text-muted-foreground hover:text-destructive"
                         aria-label="Remove song"
+                        disabled={!canControl}
                         onClick={() => send({ type: 'playlist:remove', songId: song.id })}
                       >
                         <Trash2 className="size-3.5" />

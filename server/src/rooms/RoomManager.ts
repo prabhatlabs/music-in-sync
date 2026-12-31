@@ -27,6 +27,7 @@ interface Connection {
   clientId: string
   name: string
   send: SendFn
+  close: () => void
   /** Server-clock ms of this client's last sync report (0 = none). */
   lastReportAt: number
   /** Last measured drift (expected − reported) in seconds, or null. */
@@ -72,7 +73,17 @@ function stoppedPlayback(updatedBy: string | null): PlaybackState {
   }
 }
 
-function createRoom(code: string, hostId: string): Room {
+function clampMaxMembers(value: unknown): number {
+  const n = typeof value === 'number' ? value : 10
+  return Math.max(2, Math.min(20, Math.round(n)))
+}
+
+function createRoom(
+  code: string,
+  hostId: string,
+  maxMembers = 10,
+  controlMode: 'all' | 'host' = 'all',
+): Room {
   return {
     code,
     hostId,
@@ -81,6 +92,8 @@ function createRoom(code: string, hostId: string): Room {
     playback: stoppedPlayback(null),
     autoplay: true,
     loopQueue: false,
+    maxMembers: clampMaxMembers(maxMembers),
+    controlMode: controlMode === 'host' ? 'host' : 'all',
     pendingSeek: null,
     wasPlayingBeforeEmpty: false,
     emptySince: null,
@@ -97,6 +110,8 @@ function toStoredRoom(room: Room): StoredRoom {
     playback: room.playback,
     autoplay: room.autoplay,
     loopQueue: room.loopQueue,
+    maxMembers: room.maxMembers,
+    controlMode: room.controlMode,
     pendingSeek: room.pendingSeek,
     wasPlayingBeforeEmpty: room.wasPlayingBeforeEmpty,
     emptySince: room.emptySince,
@@ -144,9 +159,13 @@ export class RoomManager {
     const message: ClientMessage = result.data
     if (message.type === 'join') {
       const code = message.roomCode.toUpperCase()
-      await this.join(code, message.clientId, message.name, send)
-      session.roomCode = code
-      session.clientId = message.clientId
+      const result = await this.join(code, message.clientId, message.name, send, session.close, message.create)
+      if (result.ok) {
+        session.roomCode = code
+        session.clientId = message.clientId
+      } else {
+        send({ type: 'join:rejected', message: result.message })
+      }
       return
     }
 
@@ -171,7 +190,13 @@ export class RoomManager {
           await this.handlePlayback(room, connection, message)
           return
         case 'playback:settings':
-          await this.handlePlaybackSettings(room, message)
+          await this.handlePlaybackSettings(room, connection, message)
+          return
+        case 'room:policy':
+          await this.handleRoomPolicy(room, connection, message.controlMode)
+          return
+        case 'member:remove':
+          await this.handleRemoveMember(room, connection, message.clientId)
           return
         case 'playlist:add':
           await this.handleAdd(room, connection, message)
@@ -180,7 +205,7 @@ export class RoomManager {
           await this.handleRemove(room, connection, message.songId)
           return
         case 'playlist:move':
-          await this.handleMove(room, message.songId, message.toIndex)
+          await this.handleMove(room, connection, message.songId, message.toIndex)
           return
         case 'track:ended': {
           const accepted =
@@ -313,6 +338,62 @@ export class RoomManager {
     }
   }
 
+  private async handleRoomPolicy(
+    room: Room,
+    connection: Connection,
+    controlMode: 'all' | 'host',
+  ): Promise<void> {
+    if (connection.clientId !== room.hostId) {
+      connection.send({ type: 'error', message: 'Only the host can change room controls.' })
+      return
+    }
+    room.controlMode = controlMode === 'host' ? 'host' : 'all'
+    await this.persist(room)
+    this.broadcastState(room)
+  }
+
+  private async handleRemoveMember(
+    room: Room,
+    connection: Connection,
+    targetClientId: string,
+  ): Promise<void> {
+    if (connection.clientId !== room.hostId) {
+      connection.send({ type: 'error', message: 'Only the host can remove members.' })
+      return
+    }
+    if (targetClientId === room.hostId) {
+      connection.send({ type: 'error', message: 'The host cannot remove themselves.' })
+      return
+    }
+    const target = room.connections.get(targetClientId)
+    if (!target) {
+      connection.send({ type: 'error', message: 'That member is no longer in the room.' })
+      return
+    }
+
+    room.connections.delete(targetClientId)
+    let resumedPendingSeek = false
+    if (room.pendingSeek) {
+      room.pendingSeek.expected.delete(targetClientId)
+      room.pendingSeek.arrived.delete(targetClientId)
+      if (room.pendingSeek.arrived.size >= room.pendingSeek.expected.size) {
+        await this.resumePendingSeek(room)
+        resumedPendingSeek = true
+      }
+    }
+    if (!resumedPendingSeek) {
+      await this.persist(room)
+      this.broadcastState(room)
+    }
+
+    target.send({ type: 'room:removed', message: 'You were removed from the room.' })
+    target.close()
+  }
+
+  private canControl(room: Room, clientId: string): boolean {
+    return room.controlMode === 'all' || room.hostId === clientId
+  }
+
   private async leave(roomCode: string, clientId: string, send: SendFn): Promise<void> {
     const room = this.rooms.get(roomCode)
     if (!room) return
@@ -327,8 +408,18 @@ export class RoomManager {
       return
     }
 
+    // The host is required for this room. If they leave while others are
+    // still present, end the room for everyone instead of transferring host.
     if (room.hostId === clientId) {
-      room.hostId = room.connections.keys().next().value!
+      for (const connection of [...room.connections.values()]) {
+        connection.send({ type: 'room:removed', message: 'The host left the room.' })
+        connection.close()
+      }
+      room.connections.clear()
+      room.pendingSeek = null
+      this.rooms.delete(room.code)
+      await this.removeStored(room.code)
+      return
     }
 
     // A leaver no longer blocks a pending seek barrier (and leaving may
@@ -350,14 +441,32 @@ export class RoomManager {
     clientId: string,
     name: string,
     send: SendFn,
-  ): Promise<void> {
+    close: () => void,
+    create?: { maxMembers?: number; controlMode?: 'all' | 'host' },
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
     const displayName = name.trim().slice(0, 24) || 'Guest'
     let room = await this.loadRoom(code)
+    let created = false
     if (!room) {
-      // Re-check the cache: a concurrent join may have created it while we awaited.
       const existing = this.rooms.get(code)
-      room = existing ?? createRoom(code, clientId)
-      this.rooms.set(code, room)
+      if (existing) {
+        room = existing
+      } else {
+        room = createRoom(
+          code,
+          clientId,
+          create?.maxMembers,
+          create?.controlMode,
+        )
+        this.rooms.set(code, room)
+        created = true
+      }
+    }
+
+    // Capacity is checked before adding a genuinely new member. A reconnecting
+    // member with the same clientId does not consume an extra slot.
+    if (!room.connections.has(clientId) && room.connections.size >= room.maxMembers) {
+      return { ok: false, message: 'This room is full.' }
     }
 
     room.emptySince = null
@@ -369,6 +478,7 @@ export class RoomManager {
       clientId,
       name: displayName,
       send,
+      close,
       lastReportAt: 0,
       lastDrift: null,
       lastCorrectAt: 0,
@@ -377,6 +487,7 @@ export class RoomManager {
     const state = this.snapshot(room)
     send({ type: 'room:state', room: state })
     this.broadcastState(room, clientId)
+    return { ok: true }
   }
 
   private handleReport(
@@ -412,8 +523,13 @@ export class RoomManager {
 
   private async handlePlaybackSettings(
     room: Room,
+    connection: Connection,
     message: Extract<ClientMessage, { type: 'playback:settings' }>,
   ): Promise<void> {
+    if (!this.canControl(room, connection.clientId)) {
+      connection.send({ type: 'error', message: 'Only the host can change playback settings.' })
+      return
+    }
     if (message.autoplay === undefined && message.loopQueue === undefined) return
     if (message.autoplay !== undefined) room.autoplay = message.autoplay
     if (message.loopQueue !== undefined) room.loopQueue = message.loopQueue
@@ -458,6 +574,10 @@ export class RoomManager {
     connection: Connection,
     message: Extract<ClientMessage, { type: 'playback' }>,
   ): Promise<void> {
+    if (!this.canControl(room, connection.clientId)) {
+      connection.send({ type: 'error', message: 'Only the host can control playback.' })
+      return
+    }
     const now = Date.now()
     const playback = room.playback
     const currentIndex = playback.songId
@@ -602,6 +722,10 @@ export class RoomManager {
     connection: Connection,
     message: Extract<ClientMessage, { type: 'playlist:add' }>,
   ): Promise<void> {
+    if (!this.canControl(room, connection.clientId)) {
+      connection.send({ type: 'error', message: 'Only the host can add songs.' })
+      return
+    }
     let metadata: { title: string; artist: string; thumbnail: Thumbnail[] }
     if (message.title) {
       metadata = {
@@ -655,6 +779,10 @@ export class RoomManager {
     connection: Connection,
     songId: string,
   ): Promise<void> {
+    if (!this.canControl(room, connection.clientId)) {
+      connection.send({ type: 'error', message: 'Only the host can remove songs.' })
+      return
+    }
     const index = room.playlist.findIndex((s) => s.id === songId)
     if (index < 0) return
 
@@ -687,9 +815,14 @@ export class RoomManager {
 
   private async handleMove(
     room: Room,
+    connection: Connection,
     songId: string,
     toIndex: number,
   ): Promise<void> {
+    if (!this.canControl(room, connection.clientId)) {
+      connection.send({ type: 'error', message: 'Only the host can reorder songs.' })
+      return
+    }
     const fromIndex = room.playlist.findIndex((s) => s.id === songId)
     if (fromIndex < 0) return
     const target = Math.max(0, Math.min(toIndex, room.playlist.length - 1))
@@ -755,6 +888,8 @@ export class RoomManager {
       playback: room.playback,
       autoplay: room.autoplay,
       loopQueue: room.loopQueue,
+      maxMembers: room.maxMembers,
+      controlMode: room.controlMode,
       serverTime: Date.now(),
     }
   }

@@ -33,6 +33,8 @@ export interface PlaybackState {
   updatedBy: string | null
 }
 
+export type ControlMode = 'all' | 'host'
+
 export interface RoomState {
   code: string
   hostId: string
@@ -46,6 +48,11 @@ export interface RoomState {
   /** When true, reaching the end of the queue wraps around to the first
    *  song (auto-advance and manual next/prev) instead of stopping/clamping. */
   loopQueue: boolean
+  /** Maximum number of simultaneous members, including the host. */
+  maxMembers: number
+  /** 'all' lets every member control playback and the queue; 'host' restricts
+   *  shared controls to the host. */
+  controlMode: ControlMode
   serverTime: number
 }
 
@@ -58,7 +65,14 @@ export interface SearchResult {
 }
 
 export type ClientMessage =
-  | { type: 'join'; roomCode: string; clientId: string; name: string }
+  | {
+      type: 'join'
+      roomCode: string
+      clientId: string
+      name: string
+      /** Only used when this join creates the room; ignored for existing rooms. */
+      create?: { maxMembers?: number; controlMode?: ControlMode }
+    }
   | {
       type: 'playback'
       action: 'play' | 'pause' | 'seek' | 'next' | 'prev' | 'jump'
@@ -67,6 +81,8 @@ export type ClientMessage =
       songId?: string
     }
   | { type: 'playback:settings'; autoplay?: boolean; loopQueue?: boolean }
+  | { type: 'room:policy'; controlMode: ControlMode }
+  | { type: 'member:remove'; clientId: string }
   | {
       type: 'playlist:add'
       videoId: string
@@ -101,6 +117,8 @@ export type ServerMessage =
   | { type: 'sync:correct'; playback: PlaybackState; serverTime: number }
   | { type: 'pong'; clientTime: number; serverTime: number }
   | { type: 'error'; message: string }
+  | { type: 'join:rejected'; message: string }
+  | { type: 'room:removed'; message: string }
 
 export function expectedPosition(
   playback: PlaybackState,

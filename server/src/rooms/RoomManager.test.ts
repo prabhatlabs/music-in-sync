@@ -11,6 +11,7 @@ function makeSession(): { session: SocketSession; sent: ServerMessage[] } {
     roomCode: null,
     clientId: null,
     send: (message) => sent.push(message),
+    close: () => {},
   }
   return { session, sent }
 }
@@ -136,15 +137,12 @@ describe('RoomManager persistence', () => {
     await join(rooms, guest.session, 'ROOM04', 'guest-client-1', 'Guest')
     await rooms.leaveSession(host.session)
 
-    // Host transfers to the remaining member.
+    // The host is required: leaving while others are present closes the room.
     const state = await rooms.getState('ROOM04')
-    expect(state?.hostId).toBe('guest-client-1')
+    expect(state).toBeNull()
+    expect(await store.exists('ROOM04')).toBe(false)
 
     await rooms.leaveSession(guest.session)
-    const empty = await rooms.getState('ROOM04')
-    expect(empty?.members).toEqual([])
-    expect((await store.load('ROOM04'))?.emptySince).not.toBeNull()
-
     await join(rooms, host.session, 'ROOM04', 'host-client-01', 'Host')
     expect((await store.load('ROOM04'))?.emptySince).toBeNull()
   })

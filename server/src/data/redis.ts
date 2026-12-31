@@ -46,6 +46,11 @@ export function deserializeRoom(raw: string): StoredRoom | null {
     playback: playback as unknown as PlaybackState,
     autoplay: typeof data.autoplay === 'boolean' ? data.autoplay : true,
     loopQueue: typeof data.loopQueue === 'boolean' ? data.loopQueue : false,
+    maxMembers:
+      typeof data.maxMembers === 'number' && data.maxMembers >= 2 && data.maxMembers <= 20
+        ? data.maxMembers
+        : 20,
+    controlMode: data.controlMode === 'host' ? 'host' : 'all',
     pendingSeek: parsePendingSeek(data.pendingSeek),
     wasPlayingBeforeEmpty:
       typeof data.wasPlayingBeforeEmpty === 'boolean' ? data.wasPlayingBeforeEmpty : false,

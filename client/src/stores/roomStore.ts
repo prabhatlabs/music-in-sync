@@ -20,8 +20,10 @@ interface RoomStore {
    *  next sync applies the anchor forced (targeted fix for this tab only). */
   forceSyncNonce: number
   creatingRoom: boolean
+  terminalError: string | null
+  clearTerminalError: () => void
   setName: (name: string) => void
-  createRoom: () => Promise<string | null>
+  createRoom: (options?: { maxMembers?: number; controlMode?: 'all' | 'host' }) => Promise<string | null>
   openRoom: (code: string) => void
   closeRoom: () => void
   send: (message: ClientMessage) => void
@@ -45,6 +47,7 @@ let pingTimer: ReturnType<typeof setInterval> | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let targetCode: string | null = null
 let retryCount = 0
+let pendingCreateOptions: { maxMembers?: number; controlMode?: 'all' | 'host' } | null = null
 
 function clearTimers(): void {
   if (pingTimer) clearInterval(pingTimer)
@@ -71,10 +74,12 @@ function handleServerMessage(message: ServerMessage): void {
   const store = useRoomStore.getState()
   switch (message.type) {
     case 'room:state':
+      pendingCreateOptions = null
       useRoomStore.setState({
         room: message.room,
         status: 'connected',
         clockOffset: message.room.serverTime - Date.now(),
+        terminalError: null,
       })
       break
     case 'sync:tick':
@@ -102,6 +107,24 @@ function handleServerMessage(message: ServerMessage): void {
       useRoomStore.setState({ rtt, clockOffset })
       break
     }
+    case 'join:rejected':
+    case 'room:removed': {
+      targetCode = null
+      retryCount = 0
+      pendingCreateOptions = null
+      clearTimers()
+      teardownSocket()
+      useRoomStore.setState({
+        roomCode: null,
+        room: null,
+        status: 'idle',
+        clockOffset: 0,
+        rtt: 0,
+        terminalError: message.message,
+      })
+      toast.error(message.message)
+      break
+    }
     case 'error':
       toast.error(message.message)
       break
@@ -124,7 +147,15 @@ function connect(code: string): void {
     }
     retryCount = 0
     const { clientId, name } = useRoomStore.getState()
-    ws.send(JSON.stringify({ type: 'join', roomCode: code, clientId, name } satisfies ClientMessage))
+    ws.send(
+      JSON.stringify({
+        type: 'join',
+        roomCode: code,
+        clientId,
+        name,
+        ...(pendingCreateOptions ? { create: pendingCreateOptions } : {}),
+      } satisfies ClientMessage),
+    )
     useRoomStore.setState({ status: 'connected' })
     pingTimer = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {
@@ -168,6 +199,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   rtt: 0,
   forceSyncNonce: 0,
   creatingRoom: false,
+  terminalError: null,
 
   setName: (name) => {
     const trimmed = name.trim().slice(0, 24)
@@ -185,14 +217,16 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     }
   },
 
-  createRoom: async () => {
+  createRoom: async (options) => {
     if (get().creatingRoom) return null
-    set({ creatingRoom: true })
+    set({ creatingRoom: true, terminalError: null })
     try {
+      pendingCreateOptions = options ?? null
       const code = await createRoomRequest()
       get().openRoom(code)
       return code
     } catch (error) {
+      pendingCreateOptions = null
       toast.error(error instanceof Error ? error.message : 'Could not create a room.')
       return null
     } finally {
@@ -206,17 +240,20 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
     if (targetCode === normalized && (socket !== null || reconnectTimer !== null)) return
     targetCode = normalized
     retryCount = 0
-    set({ roomCode: normalized, room: null, status: 'connecting' })
+    set({ roomCode: normalized, room: null, status: 'connecting', terminalError: null })
     connect(normalized)
   },
 
   closeRoom: () => {
     targetCode = null
     retryCount = 0
+    pendingCreateOptions = null
     clearTimers()
     teardownSocket()
-    set({ roomCode: null, room: null, status: 'idle', clockOffset: 0, rtt: 0 })
+    set({ roomCode: null, room: null, status: 'idle', clockOffset: 0, rtt: 0, terminalError: null })
   },
+
+  clearTerminalError: () => set({ terminalError: null }),
 
   send: (message) => {
     if (socket?.readyState !== WebSocket.OPEN) {

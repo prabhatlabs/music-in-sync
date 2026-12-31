@@ -12,6 +12,7 @@ interface VideoSectionProps {
 
 export function VideoSection({ onAddClick }: VideoSectionProps) {
   const room = useRoomStore((s) => s.room)
+  const clientId = useRoomStore((s) => s.clientId)
   const send = useRoomStore((s) => s.send)
 
   const unlocked = usePlayerStore((s) => s.unlocked)
@@ -22,6 +23,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
   if (!room) return null
 
   const { playback } = room
+  const canControl = room.controlMode === 'all' || room.hostId === clientId
   const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
   const videoId = playback.videoId
   const embedBlocked =
@@ -42,7 +44,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
         <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
           <Music2 className="size-10 opacity-40" />
           <p className="text-sm">Add a song to start playing together</p>
-          <Button size="sm" variant="secondary" onClick={onAddClick}>
+          <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
             <Plus />
             Add a song
           </Button>
@@ -109,7 +111,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
             </Button>
             <Button
               onClick={() => send({ type: 'playback', action: 'next' })}
-              disabled={room.playlist.length < 2}
+              disabled={room.playlist.length < 2 || !canControl}
             >
               <SkipForward className="size-4" />
               Skip

@@ -4,11 +4,13 @@ import { useRoomStore } from '@/stores/roomStore'
 
 export function TransportControls() {
   const room = useRoomStore((s) => s.room)
+  const clientId = useRoomStore((s) => s.clientId)
   const send = useRoomStore((s) => s.send)
 
   if (!room) return null
 
   const { playback } = room
+  const canControl = room.controlMode === 'all' || room.hostId === clientId
 
   return (
     <>
@@ -19,7 +21,7 @@ export function TransportControls() {
           aria-label="Loop queue"
           aria-pressed={room.loopQueue}
           title={room.loopQueue ? 'Loop queue on' : 'Loop queue off'}
-          disabled={room.playlist.length === 0}
+          disabled={room.playlist.length === 0 || !canControl}
           onClick={() => send({ type: 'playback:settings', loopQueue: !room.loopQueue })}
           className={room.loopQueue ? 'text-primary' : 'text-muted-foreground'}
         >
@@ -29,7 +31,7 @@ export function TransportControls() {
           size="icon-lg"
           variant="ghost"
           aria-label="Previous"
-          disabled={room.playlist.length === 0}
+          disabled={room.playlist.length === 0 || !canControl}
           onClick={() => send({ type: 'playback', action: 'prev' })}
         >
           <SkipBack className="size-5" />
@@ -37,7 +39,7 @@ export function TransportControls() {
         <Button
           size="icon-lg"
           className="size-14 rounded-full"
-          disabled={room.playlist.length === 0}
+          disabled={room.playlist.length === 0 || !canControl}
           onClick={() =>
             send({ type: 'playback', action: playback.isPlaying ? 'pause' : 'play' })
           }
@@ -48,7 +50,7 @@ export function TransportControls() {
           size="icon-lg"
           variant="ghost"
           aria-label="Next"
-          disabled={room.playlist.length === 0}
+          disabled={room.playlist.length === 0 || !canControl}
           onClick={() => send({ type: 'playback', action: 'next' })}
         >
           <SkipForward className="size-5" />
@@ -59,7 +61,7 @@ export function TransportControls() {
           aria-label="Autoplay next"
           aria-pressed={room.autoplay}
           title={room.autoplay ? 'Autoplay next on' : 'Autoplay next off'}
-          disabled={room.playlist.length === 0}
+          disabled={room.playlist.length === 0 || !canControl}
           onClick={() => send({ type: 'playback:settings', autoplay: !room.autoplay })}
           className={room.autoplay ? 'text-primary' : 'text-muted-foreground'}
         >
@@ -68,7 +70,9 @@ export function TransportControls() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Anyone in this room can control playback and edit the queue.
+        {canControl
+          ? 'You can control playback and edit the queue.'
+          : 'Only the host can control playback and edit the queue right now.'}
       </p>
     </>
   )

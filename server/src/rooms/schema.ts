@@ -14,6 +14,12 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     roomCode: z.string().min(4).max(8),
     clientId: z.string().min(8).max(64),
     name: z.string().max(24),
+    create: z
+      .object({
+        maxMembers: z.number().int().min(2).max(20).optional(),
+        controlMode: z.enum(['all', 'host']).optional(),
+      })
+      .optional(),
   }),
   z.object({
     type: z.literal('playback'),
@@ -25,6 +31,14 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('playback:settings'),
     autoplay: z.boolean().optional(),
     loopQueue: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('room:policy'),
+    controlMode: z.enum(['all', 'host']),
+  }),
+  z.object({
+    type: z.literal('member:remove'),
+    clientId: z.string().min(8).max(64),
   }),
   z.object({
     type: z.literal('playlist:add'),

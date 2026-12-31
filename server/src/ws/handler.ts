@@ -19,6 +19,7 @@ export function registerWebSocket(app: any, rooms: RoomManager): void {
           roomCode: null,
           clientId: null,
           send: (message) => ws.send(JSON.stringify(message)),
+          close: () => ws.close(),
         }
         sessions.set(socketKey(ws), session)
       },

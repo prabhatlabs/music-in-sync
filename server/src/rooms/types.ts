@@ -6,4 +6,5 @@ export interface SocketSession {
   roomCode: string | null
   clientId: string | null
   send: SendFn
+  close: () => void
 }

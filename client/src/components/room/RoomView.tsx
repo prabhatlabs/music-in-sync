@@ -6,15 +6,33 @@ import { Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import PlayerCard from './PlayerCard'
 import LyricsCard from './LyricsCard'
+import { useEffect } from 'react'
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
   const roomCode = useRoomStore((s) => s.roomCode)
   const status = useRoomStore((s) => s.status)
+  const terminalError = useRoomStore((s) => s.terminalError)
   const closeRoom = useRoomStore((s) => s.closeRoom)
 
-  const { open } = useDialog()
+  const { open, closeAll } = useDialog()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (terminalError ||!room || !roomCode)
+    closeAll()
+  }, [terminalError, room, roomCode])
+
+  if (terminalError) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-4 text-center">
+        <p className="text-lg font-medium">{terminalError}</p>
+        <Button variant="ghost" onClick={() => { closeRoom(); navigate('/') }}>
+          Back to home
+        </Button>
+      </main>
+    )
+  }
 
   if (!room || !roomCode) {
     return (
