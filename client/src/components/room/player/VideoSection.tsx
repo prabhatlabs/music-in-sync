@@ -1,14 +1,71 @@
+import type { Song } from '@music-in-sync/shared'
 import { isEmbedBlockedError } from '@music-in-sync/shared'
 import { ExternalLink, Headphones, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
 import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
+import { AudioGradientBackground } from '@/components/room/player/AudioGradientBackground'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useImagePalette } from '@/lib/imageColors'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 
 interface VideoSectionProps {
   onAddClick: () => void
+}
+
+interface AudioOnlyViewProps {
+  song: Song | null
+  canControl: boolean
+  onAddClick: () => void
+}
+
+function AudioOnlyView({ song, canControl, onAddClick }: AudioOnlyViewProps) {
+  const palette = useImagePalette(song?.thumbnail)
+  const hasCover = (song?.thumbnail.length ?? 0) > 0
+
+  return (
+    <div className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden p-6 text-center">
+      <AudioGradientBackground palette={palette} />
+
+      <div className="relative flex flex-col items-center gap-4">
+        {song && hasCover ? (
+          <div
+            className="rounded-xl"
+            style={{ boxShadow: `0 24px 60px -12px ${palette.glow}` }}
+          >
+            <CoverImage
+              thumbnails={song.thumbnail}
+              size="lg"
+              alt=""
+              className="size-40 rounded-xl object-cover shadow-2xl ring-1 ring-foreground/15 sm:size-48"
+            />
+          </div>
+        ) : (
+          <div className="flex size-40 items-center justify-center rounded-xl bg-background/20 backdrop-blur-sm sm:size-48">
+            <Music2 className="size-12 text-foreground/50" />
+          </div>
+        )}
+
+        {song ? (
+          <Badge variant="secondary" className="gap-1">
+            <Headphones className="size-3" />
+            Audio only
+          </Badge>
+        ) : (
+          <>
+            <p className="text-sm font-medium" style={{ color: palette.foreground }}>
+              Add a song to start playing together
+            </p>
+            <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
+              <Plus />
+              Add a song
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function VideoSection({ onAddClick }: VideoSectionProps) {
@@ -30,46 +87,37 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
   const embedBlocked = isEmbedBlockedError(embedError)
 
   return (
-    <div
-      className={
-        audioOnly
-          ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
-          : 'relative aspect-video w-full bg-black'
-      }
-      aria-hidden={audioOnly}
-    >
+    <div className="relative aspect-video w-full">
       {videoId ? (
-        <VideoPlayer videoId={videoId} songId={playback.songId} />
-      ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-          <Music2 className="size-10 opacity-40" />
-          <p className="text-sm">Add a song to start playing together</p>
-          <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
-            <Plus />
-            Add a song
-          </Button>
+        <div
+          className={
+            audioOnly
+              ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
+              : 'relative aspect-video w-full bg-black'
+          }
+          aria-hidden={audioOnly || undefined}
+        >
+          <VideoPlayer videoId={videoId} songId={playback.songId} />
         </div>
+      ) : (
+        !audioOnly && (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+            <Music2 className="size-10 opacity-40" />
+            <p className="text-sm">Add a song to start playing together</p>
+            <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
+              <Plus />
+              Add a song
+            </Button>
+          </div>
+        )
       )}
 
       {audioOnly && (
-        <div className="relative flex aspect-video w-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-card to-muted/60 p-6 text-center">
-          {currentSong ? (
-            <CoverImage
-              thumbnails={currentSong.thumbnail}
-              size="lg"
-              alt=""
-              className="size-40 rounded-xl object-cover shadow-lg ring-1 ring-foreground/10 sm:size-48"
-            />
-          ) : (
-            <div className="flex size-40 items-center justify-center rounded-xl bg-muted sm:size-48">
-              <Music2 className="size-12 text-muted-foreground/50" />
-            </div>
-          )}
-          <Badge variant="secondary" className="gap-1">
-            <Headphones className="size-3" />
-            Audio only
-          </Badge>
-        </div>
+        <AudioOnlyView
+          song={currentSong}
+          canControl={canControl}
+          onAddClick={onAddClick}
+        />
       )}
 
       {videoId && !unlocked && (

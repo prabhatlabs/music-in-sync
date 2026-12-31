@@ -128,6 +128,186 @@
   }
 }
 
+@keyframes audio-gradient-pan {
+  0% {
+    background-position: 0% 25%;
+  }
+  50% {
+    background-position: 100% 75%;
+  }
+  100% {
+    background-position: 35% 100%;
+  }
+}
+
+@keyframes audio-liquid-drift-1 {
+  0%,
+  100% {
+    transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate3d(7%, 5%, 0) rotate(4deg) scale(1.12);
+  }
+  50% {
+    transform: translate3d(11%, -3%, 0) rotate(7deg) scale(1.05);
+  }
+  75% {
+    transform: translate3d(2%, -9%, 0) rotate(3deg) scale(1.18);
+  }
+}
+
+@keyframes audio-liquid-drift-2 {
+  0%,
+  100% {
+    transform: translate3d(8%, 3%, 0) rotate(0deg) scale(1.08);
+  }
+  25% {
+    transform: translate3d(-4%, 9%, 0) rotate(-5deg) scale(0.96);
+  }
+  50% {
+    transform: translate3d(-11%, -2%, 0) rotate(-8deg) scale(1.14);
+  }
+  75% {
+    transform: translate3d(-3%, -10%, 0) rotate(-3deg) scale(1.02);
+  }
+}
+
+@keyframes audio-liquid-drift-3 {
+  0%,
+  100% {
+    transform: translate3d(-3%, 8%, 0) rotate(0deg) scale(1.02);
+  }
+  25% {
+    transform: translate3d(9%, -5%, 0) rotate(5deg) scale(1.16);
+  }
+  50% {
+    transform: translate3d(5%, -11%, 0) rotate(8deg) scale(1.08);
+  }
+  75% {
+    transform: translate3d(-8%, -4%, 0) rotate(4deg) scale(0.95);
+  }
+}
+
+.audio-gradient-base {
+  background: linear-gradient(
+    135deg,
+    var(--audio-stop-1) var(--audio-stop-pos-1),
+    var(--audio-stop-2) var(--audio-stop-pos-2),
+    var(--audio-stop-3) var(--audio-stop-pos-3)
+  );
+  background-size: 200% 200%;
+  animation: audio-gradient-pan 24s ease-in-out infinite alternate;
+}
+
+/* Three liquid color fields over the base gradient. Each field is a pair of
+   crossing linear-gradient bands in one exact dominant color; drifting on
+   desynced paths makes the band intersections — the hotspots — shift like
+   liquid mixing. Normal alpha compositing in both themes, so the dominant
+   colors show exactly as extracted. */
+.audio-liquid-stage {
+  isolation: isolate;
+}
+
+.audio-liquid {
+  position: absolute;
+  inset: -35%;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.audio-liquid-1 {
+  opacity: var(--audio-band-opacity-1, 0.92);
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-1) 45%, transparent) 30%,
+      var(--audio-stop-1) 52%,
+      color-mix(in srgb, var(--audio-stop-1) 45%, transparent) 74%,
+      transparent 100%
+    ),
+    linear-gradient(
+      38deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-1) 35%, transparent) 36%,
+      color-mix(in srgb, var(--audio-stop-1) 70%, transparent) 58%,
+      transparent 82%
+    );
+  animation-name: audio-liquid-drift-1;
+  animation-duration: 20s;
+  animation-delay: -7s;
+}
+
+.audio-liquid-2 {
+  opacity: var(--audio-band-opacity-2, 0.92);
+  background:
+    linear-gradient(
+      72deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-2) 45%, transparent) 30%,
+      var(--audio-stop-2) 52%,
+      color-mix(in srgb, var(--audio-stop-2) 45%, transparent) 74%,
+      transparent 100%
+    ),
+    linear-gradient(
+      158deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-2) 35%, transparent) 36%,
+      color-mix(in srgb, var(--audio-stop-2) 70%, transparent) 58%,
+      transparent 82%
+    );
+  animation-name: audio-liquid-drift-2;
+  animation-duration: 26s;
+  animation-delay: -12s;
+}
+
+.audio-liquid-3 {
+  opacity: var(--audio-band-opacity-3, 0.92);
+  background:
+    linear-gradient(
+      150deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-3) 45%, transparent) 30%,
+      var(--audio-stop-3) 52%,
+      color-mix(in srgb, var(--audio-stop-3) 45%, transparent) 74%,
+      transparent 100%
+    ),
+    linear-gradient(
+      15deg,
+      transparent 0%,
+      color-mix(in srgb, var(--audio-stop-3) 35%, transparent) 36%,
+      color-mix(in srgb, var(--audio-stop-3) 70%, transparent) 58%,
+      transparent 82%
+    );
+  animation-name: audio-liquid-drift-3;
+  animation-duration: 23s;
+  animation-delay: -16s;
+}
+
+.audio-gradient-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+}
+
+.audio-gradient-vignette {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--audio-stop-1) 32%, transparent) 0%,
+    transparent 22%,
+    transparent 78%,
+    color-mix(in srgb, var(--audio-stop-1) 32%, transparent) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-gradient-base,
+  .audio-liquid {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
