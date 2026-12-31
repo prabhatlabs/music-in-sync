@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, GripVertical, ListMusic, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { AudioVisualizer } from '@/components/player/AudioVisualizer'
 import { Badge } from '@/components/ui/badge'
 import { CoverImage } from '@/components/player/CoverImage'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ interface PlaylistPanelProps {
 export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
   const playlist = useRoomStore((s) => s.room?.playlist ?? [])
   const currentSongId = useRoomStore((s) => s.room?.playback.songId ?? null)
+  const isPlaying = useRoomStore((s) => s.room?.playback.isPlaying ?? false)
   const send = useRoomStore((s) => s.send)
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
 
@@ -77,7 +79,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                     </span>
                     <button
                       type="button"
-                      className="flex size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       aria-label={
                         isCurrent ? `Restart ${song.title}` : `Play ${song.title} now`
                       }
@@ -89,8 +91,15 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
                         size="sm"
                         alt=""
                         draggable={false}
-                        className="size-10 rounded object-cover"
+                        className={`size-10 rounded object-cover transition-opacity ${
+                          isCurrent ? 'opacity-50' : ''
+                        }`}
                       />
+                      {isCurrent && (
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                          <AudioVisualizer playing={isPlaying} />
+                        </span>
+                      )}
                     </button>
                     <div className="min-w-0 flex-1">
                       <p className={`truncate text-sm font-medium ${isCurrent ? 'font-bold' : ''}`}>
