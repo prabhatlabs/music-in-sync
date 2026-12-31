@@ -145,7 +145,7 @@ export function SyncedLyrics({
               className={cn(
                 'block w-full rounded-md px-3 py-1.5 text-left text-sm leading-6 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                 active
-                  ? 'bg-primary/10 font-semibold text-primary'
+                  ? 'bg-primary/10 font-extrabold border'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
               )}
             >

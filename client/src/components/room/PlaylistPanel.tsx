@@ -29,8 +29,8 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
   }
 
   return (
-    <Card className="flex h-fit flex-col">
-      <CardHeader className="flex items-center justify-between gap-2 space-y-0">
+    <Card className="flex h-fit flex-col py-2">
+      <CardHeader className="flex items-center justify-between gap-2 space-y-0 pr-2">
         <div className="flex items-center gap-2">
           <ListMusic className="size-5 text-primary" />
           <CardTitle className="font-heading">Queue</CardTitle>
@@ -42,7 +42,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
         </Button>
       </CardHeader>
 
-      <CardContent className="flex-1 overflow-hidden">
+      <CardContent className="flex-1 overflow-hidden px-2">
         {playlist.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center">
             <p className="text-sm text-muted-foreground">
@@ -54,7 +54,7 @@ export function PlaylistPanel({ onAddClick }: PlaylistPanelProps) {
             </Button>
           </div>
         ) : (
-          <ScrollArea className="h-fit pr-2">
+          <ScrollArea className="h-fit">
             <ol className="space-y-1">
               {playlist.map((song, index) => {
                 const isCurrent = song.id === currentSongId

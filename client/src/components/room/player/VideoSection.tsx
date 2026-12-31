@@ -53,7 +53,7 @@ function AudioOnlyView({ song, canControl, onAddClick }: AudioOnlyViewProps) {
             Audio only
           </Badge>
         ) : (
-          <>
+          <div className='space-y-2'>
             <p className="text-sm font-medium" style={{ color: palette.foreground }}>
               Add a song to start playing together
             </p>
@@ -61,7 +61,7 @@ function AudioOnlyView({ song, canControl, onAddClick }: AudioOnlyViewProps) {
               <Plus />
               Add a song
             </Button>
-          </>
+          </div>
         )}
       </div>
     </div>
