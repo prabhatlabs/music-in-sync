@@ -1,4 +1,10 @@
-import type { ClientMessage, RoomState, ServerMessage } from '@music-in-sync/shared'
+import type {
+  ClientMessage,
+  RoomCreateOptions,
+  RoomState,
+  ServerMessage,
+} from '@music-in-sync/shared'
+import { CONNECTION, ROOM, isValidRoomCode, normalizeRoomCode } from '@music-in-sync/shared'
 import { toast } from 'sonner'
 import { create } from 'zustand'
 import { createRoom as createRoomRequest } from '@/lib/api'
@@ -23,7 +29,7 @@ interface RoomStore {
   terminalError: string | null
   clearTerminalError: () => void
   setName: (name: string) => void
-  createRoom: (options?: { maxMembers?: number; controlMode?: 'all' | 'host' }) => Promise<string | null>
+  createRoom: (options?: RoomCreateOptions) => Promise<string | null>
   openRoom: (code: string) => void
   closeRoom: () => void
   send: (message: ClientMessage) => void
@@ -47,7 +53,7 @@ let pingTimer: ReturnType<typeof setInterval> | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let targetCode: string | null = null
 let retryCount = 0
-let pendingCreateOptions: { maxMembers?: number; controlMode?: 'all' | 'host' } | null = null
+let pendingCreateOptions: RoomCreateOptions | null = null
 
 function clearTimers(): void {
   if (pingTimer) clearInterval(pingTimer)
@@ -161,7 +167,7 @@ function connect(code: string): void {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() } satisfies ClientMessage))
       }
-    }, 4000)
+    }, CONNECTION.pingIntervalMs)
   }
 
   ws.onmessage = (event) => {
@@ -177,7 +183,10 @@ function connect(code: string): void {
     if (targetCode !== code) return
     clearTimers()
     useRoomStore.setState({ status: 'disconnected' })
-    const delay = Math.min(1000 * 2 ** retryCount, 8000)
+    const delay = Math.min(
+      CONNECTION.reconnectMinDelayMs * 2 ** retryCount,
+      CONNECTION.reconnectMaxDelayMs,
+    )
     retryCount++
     reconnectTimer = setTimeout(() => {
       if (targetCode === code) connect(code)
@@ -202,7 +211,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   terminalError: null,
 
   setName: (name) => {
-    const trimmed = name.trim().slice(0, 24)
+    const trimmed = name.trim().slice(0, ROOM.name.maxLength)
     localStorage.setItem(NAME_KEY, trimmed)
     set({ name: trimmed })
     if (socket?.readyState === WebSocket.OPEN && targetCode) {
@@ -235,8 +244,8 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   openRoom: (code) => {
-    const normalized = code.trim().toUpperCase()
-    if (!/^[A-Z0-9]{4,8}$/.test(normalized)) return
+    const normalized = normalizeRoomCode(code)
+    if (!isValidRoomCode(normalized)) return
     if (targetCode === normalized && (socket !== null || reconnectTimer !== null)) return
     targetCode = normalized
     retryCount = 0

@@ -1,4 +1,5 @@
 import { websocket } from '@hono/bun'
+import { SYNC } from '@music-in-sync/shared'
 import { RoomManager } from './rooms/RoomManager'
 import { createApp } from './app'
 import { getPort } from './config'
@@ -10,7 +11,7 @@ const app = createApp(rooms, store.kind)
 
 setInterval(() => {
   void rooms.tick()
-}, 1000)
+}, SYNC.serverTickMs)
 
 const port = getPort()
 const server = Bun.serve({

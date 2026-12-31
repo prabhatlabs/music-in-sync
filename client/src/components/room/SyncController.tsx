@@ -1,4 +1,4 @@
-import { expectedPosition } from '@music-in-sync/shared'
+import { PLAYER, expectedPosition } from '@music-in-sync/shared'
 import { useEffect, useRef } from 'react'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -43,7 +43,7 @@ export function SyncController() {
       const state = usePlayerStore.getState()
       state.updateTime()
       state.report()
-    }, 500)
+    }, PLAYER.updateIntervalMs)
     return () => clearInterval(timer)
   }, [])
 

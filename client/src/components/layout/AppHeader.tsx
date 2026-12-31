@@ -1,3 +1,4 @@
+import { isValidRoomCode, normalizeRoomCode } from '@music-in-sync/shared'
 import { Check, Headphones, Link2, LogOut, Music2, Radio, Video } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
@@ -12,7 +13,8 @@ import { useRoomStore } from '@/stores/roomStore'
 export function AppHeader() {
   const location = useLocation()
   const navigate = useNavigate()
-  const isRoomRoute = /^\/room\/[A-Za-z0-9]{4,8}\/?$/.test(location.pathname)
+  const roomCodeSegment = /^\/room\/([^/]+)\/?$/.exec(location.pathname)?.[1]
+  const isRoomRoute = !!roomCodeSegment && isValidRoomCode(normalizeRoomCode(roomCodeSegment))
 
   const room = useRoomStore((s) => s.room)
   const roomCode = useRoomStore((s) => s.roomCode)

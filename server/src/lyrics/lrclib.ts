@@ -1,12 +1,11 @@
+import { APP, LYRICS } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './errors'
 import type { LrclibRecord, TrackCandidate } from './types'
 
 const DEFAULT_BASE_URL = 'https://lrclib.net/'
-const DEFAULT_USER_AGENT = 'music-in-sync/1.0'
-const DEFAULT_TIMEOUT_MS = 8_000
 
 export function getLrclibUserAgent(): string {
-  return process.env.LRCLIB_USER_AGENT?.trim() || DEFAULT_USER_AGENT
+  return process.env.LRCLIB_USER_AGENT?.trim() || APP.defaultUserAgent
 }
 
 export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
@@ -71,7 +70,7 @@ export class LrclibClient {
     this.fetchFn = options.fetch ?? fetch
     this.userAgent = options.userAgent ?? getLrclibUserAgent()
     this.baseUrl = options.baseUrl ?? DEFAULT_BASE_URL
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs ?? LYRICS.lrclibTimeoutMs
     this.now = options.now ?? Date.now
   }
 

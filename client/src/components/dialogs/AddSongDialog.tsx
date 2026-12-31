@@ -1,4 +1,4 @@
-import type { SearchResult } from '@music-in-sync/shared'
+import { SEARCH, type SearchResult } from '@music-in-sync/shared'
 import { Link2, Loader2, Plus, Search } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,6 @@ interface AddSongDialogProps {
   id: string
 }
 
-const AUTO_SEARCH_DELAY_MS = 2000
 
 export function AddSongDialog({ id }: AddSongDialogProps) {
   const close = useDialogStore((s) => s.close)
@@ -41,14 +40,14 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
 
   useEffect(() => {
     const term = query.trim()
-    if (term.length < 2) {
+    if (term.length < SEARCH.minQueryLength) {
       if (term.length === 0) {
         cancelSearch()
         clearResults()
       }
       return
     }
-    const timer = setTimeout(() => void search(term), AUTO_SEARCH_DELAY_MS)
+    const timer = setTimeout(() => void search(term), SEARCH.autoDelayMs)
     return () => clearTimeout(timer)
   }, [query, search, cancelSearch, clearResults])
 
@@ -59,7 +58,7 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
 
   function onSubmitSearch(e: React.FormEvent) {
     e.preventDefault()
-    if (query.trim().length < 2) return
+    if (query.trim().length < SEARCH.minQueryLength) return
     void search(query.trim())
   }
 
@@ -107,7 +106,7 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
               placeholder="Song, artist, or album…"
               autoFocus
             />
-            <Button type="submit" size='icon' disabled={searching || query.trim().length < 2}>
+            <Button type="submit" size='icon' disabled={searching || query.trim().length < SEARCH.minQueryLength}>
               {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
             </Button>
           </form>

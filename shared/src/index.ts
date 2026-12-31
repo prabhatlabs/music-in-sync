@@ -1,3 +1,7 @@
+import type { ControlMode } from './config'
+
+export * from './config'
+
 export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/
 
 export interface Thumbnail {
@@ -33,7 +37,6 @@ export interface PlaybackState {
   updatedBy: string | null
 }
 
-export type ControlMode = 'all' | 'host'
 
 export interface RoomState {
   code: string
@@ -56,6 +59,11 @@ export interface RoomState {
   serverTime: number
 }
 
+export interface RoomCreateOptions {
+  maxMembers?: number
+  controlMode?: ControlMode
+}
+
 export interface SearchResult {
   videoId: string
   title: string
@@ -71,7 +79,7 @@ export type ClientMessage =
       clientId: string
       name: string
       /** Only used when this join creates the room; ignored for existing rooms. */
-      create?: { maxMembers?: number; controlMode?: ControlMode }
+      create?: RoomCreateOptions
     }
   | {
       type: 'playback'

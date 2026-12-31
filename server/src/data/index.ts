@@ -11,7 +11,7 @@ export type {
 } from './types'
 export { MemoryRoomStore } from './memory'
 export { RedisRoomStore } from './redis'
-export { EMPTY_ROOM_TTL_MS, roomKey } from './keys'
+export { roomKey } from './keys'
 
 /** Use Redis when configured and reachable; otherwise fall back to in-memory rooms. */
 export async function createRoomStore(): Promise<RoomStore> {

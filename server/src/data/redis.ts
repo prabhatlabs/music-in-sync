@@ -1,6 +1,7 @@
 import type { RedisClient } from 'bun'
 import type { PlaybackState, Song } from '@music-in-sync/shared'
-import { EMPTY_ROOM_TTL_MS, roomKey } from './keys'
+import { ROOM, ROOM_DEFAULTS, clampMaxMembers } from '@music-in-sync/shared'
+import { roomKey } from './keys'
 import type { RoomStore, StoreKind, StoredPendingSeek, StoredRoom } from './types'
 
 type SerializedPendingSeek = Omit<StoredPendingSeek, 'expected' | 'arrived'> & {
@@ -44,13 +45,10 @@ export function deserializeRoom(raw: string): StoredRoom | null {
     hostId,
     playlist: playlist as unknown as Song[],
     playback: playback as unknown as PlaybackState,
-    autoplay: typeof data.autoplay === 'boolean' ? data.autoplay : true,
-    loopQueue: typeof data.loopQueue === 'boolean' ? data.loopQueue : false,
-    maxMembers:
-      typeof data.maxMembers === 'number' && data.maxMembers >= 2 && data.maxMembers <= 20
-        ? data.maxMembers
-        : 20,
-    controlMode: data.controlMode === 'host' ? 'host' : 'all',
+    autoplay: typeof data.autoplay === 'boolean' ? data.autoplay : ROOM_DEFAULTS.autoplay,
+    loopQueue: typeof data.loopQueue === 'boolean' ? data.loopQueue : ROOM_DEFAULTS.loopQueue,
+    maxMembers: clampMaxMembers(data.maxMembers),
+    controlMode: data.controlMode === 'host' ? 'host' : ROOM_DEFAULTS.controlMode,
     pendingSeek: parsePendingSeek(data.pendingSeek),
     wasPlayingBeforeEmpty:
       typeof data.wasPlayingBeforeEmpty === 'boolean' ? data.wasPlayingBeforeEmpty : false,
@@ -62,7 +60,7 @@ export function deserializeRoom(raw: string): StoredRoom | null {
 /** Remaining TTL for an empty room, or null when the room has no expiry (occupied). */
 export function emptyRoomTTLMs(room: StoredRoom): number | null {
   if (room.emptySince === null) return null
-  return Math.max(0, EMPTY_ROOM_TTL_MS - (Date.now() - room.emptySince))
+  return Math.max(0, ROOM.emptyTtlMs - (Date.now() - room.emptySince))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

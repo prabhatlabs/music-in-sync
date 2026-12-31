@@ -1,5 +1,5 @@
 import type { SearchResult } from '@music-in-sync/shared'
-import { VIDEO_ID_PATTERN } from '@music-in-sync/shared'
+import { SEARCH, VIDEO_ID_PATTERN } from '@music-in-sync/shared'
 import { parseThumbnails } from './thumbnails'
 
 interface InnertubeResponse {
@@ -34,8 +34,7 @@ interface VideoRenderer {
 }
 
 const searchCache = new Map<string, { results: SearchResult[]; expires: number }>()
-const CACHE_TTL_MS = 10 * 60 * 1000
-const MAX_CACHE_ENTRIES = 200
+
 
 export async function searchYouTube(query: string): Promise<SearchResult[]> {
   const key = query.trim().toLowerCase()
@@ -60,7 +59,7 @@ export async function searchYouTube(query: string): Promise<SearchResult[]> {
         },
         query: key,
       }),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(SEARCH.requestTimeoutMs),
     },
   )
   if (!res.ok) throw new Error('YouTube search is temporarily unavailable.')
@@ -96,15 +95,15 @@ export async function searchYouTube(query: string): Promise<SearchResult[]> {
       const thumbnail = parseThumbnails(video.videoId, video.thumbnail?.thumbnails)
 
       results.push({ videoId: video.videoId, title, artist, duration, thumbnail })
-      if (results.length >= 12) break
+      if (results.length >= SEARCH.maxResults) break
     }
-    if (results.length >= 12) break
+    if (results.length >= SEARCH.maxResults) break
   }
 
-  if (searchCache.size >= MAX_CACHE_ENTRIES) {
+  if (searchCache.size >= SEARCH.maxCacheEntries) {
     const oldest = searchCache.keys().next().value
     if (oldest) searchCache.delete(oldest)
   }
-  searchCache.set(key, { results, expires: Date.now() + CACHE_TTL_MS })
+  searchCache.set(key, { results, expires: Date.now() + SEARCH.cacheTtlMs })
   return results
 }

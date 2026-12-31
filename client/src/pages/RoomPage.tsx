@@ -1,3 +1,4 @@
+import { isValidRoomCode, normalizeRoomCode } from '@music-in-sync/shared'
 import { useEffect } from 'react'
 import { useParams } from 'react-router'
 import { NotFoundPage } from './NotFoundPage'
@@ -7,8 +8,8 @@ import { useRoomStore } from '@/stores/roomStore'
 
 export function RoomPage() {
   const { code } = useParams()
-  const normalized = (code ?? '').trim().toUpperCase()
-  const valid = /^[A-Z0-9]{4,8}$/.test(normalized)
+  const normalized = normalizeRoomCode(code ?? '')
+  const valid = isValidRoomCode(normalized)
 
   useEffect(() => {
     if (!valid) return

@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { APP, MEDIA, SEARCH } from '@music-in-sync/shared'
 import { parseVideoId } from '../youtube/parse'
 import { fetchMetadata } from '../youtube/metadata'
 import { searchYouTube } from '../youtube/search'
@@ -9,7 +10,7 @@ export function createMediaRoutes(): Hono {
 
   app.get('/search', async (c) => {
     const query = c.req.query('q')?.trim() ?? ''
-    if (query.length < 2) return c.json({ results: [] })
+    if (query.length < SEARCH.minQueryLength) return c.json({ results: [] })
     try {
       return c.json({ results: await searchYouTube(query) })
     } catch (error) {
@@ -52,8 +53,8 @@ export function createMediaRoutes(): Hono {
     }
     try {
       const res = await fetch(target.toString(), {
-        signal: AbortSignal.timeout(10000),
-        headers: { 'User-Agent': 'music-in-sync/1.0' },
+        signal: AbortSignal.timeout(MEDIA.imageTimeoutMs),
+        headers: { 'User-Agent': APP.defaultUserAgent },
       })
       if (!res.ok) return c.text('Image not found.', 502)
       const contentType = res.headers.get('content-type') ?? 'image/jpeg'

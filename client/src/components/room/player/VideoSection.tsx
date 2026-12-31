@@ -1,3 +1,4 @@
+import { isEmbedBlockedError } from '@music-in-sync/shared'
 import { ExternalLink, Headphones, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
 import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
@@ -26,8 +27,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
   const canControl = room.controlMode === 'all' || room.hostId === clientId
   const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
   const videoId = playback.videoId
-  const embedBlocked =
-    embedError === 101 || embedError === 150 || embedError === 100 || embedError === 2
+  const embedBlocked = isEmbedBlockedError(embedError)
 
   return (
     <div

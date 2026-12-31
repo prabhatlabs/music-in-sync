@@ -1,3 +1,4 @@
+import { PLAYER, isEmbedBlockedError } from '@music-in-sync/shared'
 import type videojs from 'video.js'
 import { sendIframeCommand } from '@/lib/youtube'
 import { create } from 'zustand'
@@ -74,50 +75,6 @@ let wrongSourceReloadKey: string | null = null
  *  tech a grace window after a load before trusting its reported identity. */
 let lastSourceChangeAt = 0
 
-// A YouTube seekTo() re-buffers for seconds; while that happens the actual
-// position freezes but the expected position keeps advancing. Seeking again
-// during that window just restarts buffering, so after any seek we wait out
-// a settle window before considering another one. This is what previously
-// caused the infinite correction loop: seek -> freeze -> drift grows ->
-// seek again -> freeze forever.
-const SEEK_SETTLE_MS = 8_000
-// Same-anchor ticks (1s) never seek for small drift; only a gross miss gets
-// one recovery seek, at most this often. Aligned with SEEK_SETTLE_MS: the
-// settle window already prevents seek storms, so no extra delay beyond it.
-const RECOVERY_COOLDOWN_MS = 8_000
-const ANCHOR_THRESHOLD_PLAYING = 1.0
-const ANCHOR_THRESHOLD_PAUSED = 0.35
-const RECOVERY_DRIFT_PLAYING = 2.0
-const RECOVERY_DRIFT_PAUSED = 2.0
-const PLAYPAUSE_MIN_INTERVAL_MS = 2_000
-// A YouTube seekTo() freezes the actual position while buffering (~1-2s),
-// during which the expected position keeps advancing — landing exactly on
-// the target would leave the tab permanently behind by the freeze length.
-// Lead the seek target by a typical freeze so tabs land in sync instead.
-const SEEK_LEAD_S = 0.75
-// YouTube embed errors that block playback outright (others are transient).
-const EMBED_BLOCKED_CODES = new Set([101, 150, 100, 2])
-// Drift reporting: stay silent while healthy; report when off-anchor so
-// the server can targetedly correct this tab. A tech that still reports
-// "seeking" long after our last seek is treated as unstuck for play/pause.
-const REPORT_MIN_INTERVAL_MS = 3_000
-const REPORT_DRIFT_THRESHOLD_S = 1.0
-const SEEKING_STALE_MS = 3_000
-const FORCED_GROSS_PLAYING_S = 6.0
-const FORCED_GROSS_PAUSED_S = 3.0
-// The youtube tech drops its ENDED state change if a player error latched
-// earlier in the track, so the 'ended' event can't be the only end-of-track
-// signal: updateTime() also reports the track ended once the room anchor's
-// expected position (or the local position) is within this many seconds of
-// the duration (the server dedupes across clients).
-const TRACK_END_EPSILON_S = 1.5
-// How close the local position must be to a paused seek target before this
-// client acks arrival for the seek barrier.
-const SEEK_ARRIVAL_TOLERANCE_S = 0.75
-// Player events within this window of our own play/pause/seek are expected
-// (the anchor acting through us) rather than unexpected local changes.
-const UNEXPECTED_ACTION_WINDOW_MS = 1_500
-
 function loadAudioOnly(): boolean {
   return localStorage.getItem(AUDIO_ONLY_KEY) === 'true'
 }
@@ -144,7 +101,7 @@ function applyTarget(): void {
     const duration = instance.duration() || 0
     const now = Date.now()
     const isNewAnchor = target.anchorKey !== appliedAnchorKey
-    const inSettle = now - lastSeekAt < SEEK_SETTLE_MS
+    const inSettle = now - lastSeekAt < PLAYER.seekSettleMs
     const playerSeeking = instance.seeking()
 
     // Seek exactly once per new anchor (user play/pause/seek/next/...).
@@ -158,7 +115,7 @@ function applyTarget(): void {
     const forced = target.force === true
     const forcedGross =
       forced &&
-      Math.abs(diff) > (target.isPlaying ? FORCED_GROSS_PLAYING_S : FORCED_GROSS_PAUSED_S)
+      Math.abs(diff) > (target.isPlaying ? PLAYER.forcedGrossPlayingS : PLAYER.forcedGrossPausedS)
     let shouldSeek = false
     const loaded = instance.readyState() > 0
     // Paused-anchor seeks bypass the settle window: seeking while paused
@@ -166,11 +123,11 @@ function applyTarget(): void {
     const pausedSeek = !target.isPlaying && isNewAnchor
     if (!skipSeek && ((!inSettle || forcedGross || pausedSeek) && !playerSeeking && loaded)) {
       if (isNewAnchor || forced) {
-        const threshold = target.isPlaying ? ANCHOR_THRESHOLD_PLAYING : ANCHOR_THRESHOLD_PAUSED
+        const threshold = target.isPlaying ? PLAYER.anchorThresholdPlayingS : PLAYER.anchorThresholdPausedS
         shouldSeek = Math.abs(diff) > threshold
         if (!shouldSeek) appliedAnchorKey = target.anchorKey
-      } else if (now - lastSeekAt >= RECOVERY_COOLDOWN_MS) {
-        const driftLimit = target.isPlaying ? RECOVERY_DRIFT_PLAYING : RECOVERY_DRIFT_PAUSED
+      } else if (now - lastSeekAt >= PLAYER.recoveryCooldownMs) {
+        const driftLimit = target.isPlaying ? PLAYER.recoveryDriftPlayingS : PLAYER.recoveryDriftPausedS
         shouldSeek = Math.abs(diff) > driftLimit
       }
     }
@@ -178,7 +135,7 @@ function applyTarget(): void {
     if (shouldSeek) {
       lastSeekAt = now
       appliedAnchorKey = target.anchorKey
-      const seekTo = target.position + (target.isPlaying ? SEEK_LEAD_S : 0)
+      const seekTo = target.position + (target.isPlaying ? PLAYER.seekLeadS : 0)
       instance.currentTime(Math.max(0, seekTo))
     }
 
@@ -186,18 +143,18 @@ function applyTarget(): void {
     // player: not while a seek is being processed, rate-limited, and
     // never play() into a known embed-blocked error. (paused() is false
     // during BUFFERING in videojs-youtube, so no play spam while loading.)
-    const embedBlocked = state.embedError !== null && EMBED_BLOCKED_CODES.has(state.embedError)
+    const embedBlocked = isEmbedBlockedError(state.embedError)
     // A tech stuck reporting "seeking" (e.g. a stalled livestream cue) must
     // not block play/pause forever: ignore it once it's clearly stale.
-    const seekingStale = now - lastSeekAt > SEEKING_STALE_MS
+    const seekingStale = now - lastSeekAt > PLAYER.seekingStaleMs
     if ((!playerSeeking || seekingStale) && !embedBlocked) {
-      if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS) {
+      if (target.isPlaying && instance.paused() && now - lastPlayAt >= PLAYER.playPauseMinIntervalMs) {
         lastPlayAt = now
         if (!tryTechPlay()) void instance.play()
       } else if (
         !target.isPlaying &&
         !instance.paused() &&
-        now - lastPauseAt >= PLAYPAUSE_MIN_INTERVAL_MS
+        now - lastPauseAt >= PLAYER.playPauseMinIntervalMs
       ) {
         lastPauseAt = now
         instance.pause()
@@ -246,7 +203,7 @@ function tryTechPlay(): boolean {
   const tech = getTech()
   if (!tech || typeof tech.play !== 'function') return false
   try {
-    if (tech.isSeeking && Date.now() - lastSeekAt > SEEKING_STALE_MS) tech.isSeeking = false
+    if (tech.isSeeking && Date.now() - lastSeekAt > PLAYER.seekingStaleMs) tech.isSeeking = false
     tech.play()
     return true
   } catch {
@@ -316,7 +273,7 @@ function sendTrackEnded(): void {
 function sendSyncReport(force: boolean): void {
   if (!instance) return
   const now = Date.now()
-  if (!force && now - lastReportAt < REPORT_MIN_INTERVAL_MS) return
+  if (!force && now - lastReportAt < PLAYER.reportMinIntervalMs) return
   if (useRoomStore.getState().status !== 'connected') return
   const target = latestTarget
   if (!target?.songId || target.songId !== currentSongId) return
@@ -331,7 +288,7 @@ function sendSyncReport(force: boolean): void {
   }
   const drift = Math.abs(target.position - position)
   const pausedMismatch = target.isPlaying === paused
-  if (drift <= REPORT_DRIFT_THRESHOLD_S && !pausedMismatch) return
+  if (drift <= PLAYER.reportDriftThresholdS && !pausedMismatch) return
   lastReportAt = now
   useRoomStore.getState().send({
     type: 'sync:report',
@@ -352,17 +309,17 @@ function resyncToAnchor(): void {
   if (!instance || !target || target.songId !== currentSongId) return
   try {
     const actual = instance.currentTime() ?? 0
-    if (Math.abs(actual - target.position) > REPORT_DRIFT_THRESHOLD_S) {
+    if (Math.abs(actual - target.position) > PLAYER.reportDriftThresholdS) {
       lastSeekAt = Date.now()
       instance.currentTime(
-        Math.max(0, target.position + (target.isPlaying ? SEEK_LEAD_S : 0)),
+        Math.max(0, target.position + (target.isPlaying ? PLAYER.seekLeadS : 0)),
       )
     }
     const state = usePlayerStore.getState()
     if (
       target.isPlaying &&
       state.unlocked &&
-      !EMBED_BLOCKED_CODES.has(state.embedError ?? -1)
+      !isEmbedBlockedError(state.embedError)
     ) {
       lastPlayAt = Date.now()
       if (!tryTechPlay()) void instance.play()
@@ -428,14 +385,14 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const target = latestTarget
       if (!target?.isPlaying || target.songId !== currentSongId) return
       if (get().isScrubbing) return
-      if (Date.now() - lastPauseAt < UNEXPECTED_ACTION_WINDOW_MS) return
-      if (EMBED_BLOCKED_CODES.has(get().embedError ?? -1)) return
+      if (Date.now() - lastPauseAt < PLAYER.unexpectedActionWindowMs) return
+      if (isEmbedBlockedError(get().embedError)) return
       try {
         if (instance?.ended()) return
         const dur = instance?.duration() ?? 0
         const pos = instance?.currentTime() ?? 0
         // At the very end the ended flow owns what happens next.
-        if (Number.isFinite(dur) && dur > 0 && pos >= dur - TRACK_END_EPSILON_S) return
+        if (Number.isFinite(dur) && dur > 0 && pos >= dur - PLAYER.trackEndEpsilonS) return
       } catch {
         return
       }
@@ -446,7 +403,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const target = latestTarget
       if (!target || target.isPlaying || target.songId !== currentSongId) return
       if (get().isScrubbing) return
-      if (Date.now() - lastPlayAt < UNEXPECTED_ACTION_WINDOW_MS) return
+      if (Date.now() - lastPlayAt < PLAYER.unexpectedActionWindowMs) return
       lastPauseAt = Date.now()
       try {
         instance?.pause()
@@ -460,11 +417,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const target = latestTarget
       if (!target?.songId || target.songId !== currentSongId) return
       if (get().isScrubbing) return
-      if (Date.now() - lastSeekAt < UNEXPECTED_ACTION_WINDOW_MS) return
-      if (EMBED_BLOCKED_CODES.has(get().embedError ?? -1)) return
+      if (Date.now() - lastSeekAt < PLAYER.unexpectedActionWindowMs) return
+      if (isEmbedBlockedError(get().embedError)) return
       try {
         const actual = instance?.currentTime() ?? 0
-        if (Math.abs(actual - target.position) <= REPORT_DRIFT_THRESHOLD_S) return
+        if (Math.abs(actual - target.position) <= PLAYER.reportDriftThresholdS) return
       } catch {
         return
       }
@@ -514,7 +471,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       set({ currentTime: actual, duration })
       const target = latestTarget
       const now = Date.now()
-      const embedBlocked = EMBED_BLOCKED_CODES.has(get().embedError ?? -1)
+      const embedBlocked = isEmbedBlockedError(get().embedError)
 
       // Wrong-source check: the iframe may still hold a previous video even
       // though our bookkeeping (loadedVideoId) says otherwise. Compare
@@ -526,7 +483,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
         target.videoId &&
         !embedBlocked &&
         wrongSourceReloadKey !== target.anchorKey &&
-        now - lastSourceChangeAt > 2_500
+        now - lastSourceChangeAt > PLAYER.wrongSourceGraceMs
       ) {
         const tech = getTech()
         let techVideoId: string | undefined
@@ -557,15 +514,15 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
       if (target?.isPlaying && target.songId === currentSongId) {
         // Near-end fallback for a missed 'ended' event (see
-        // TRACK_END_EPSILON_S). The room anchor is authoritative: fire when
+        // PLAYER.trackEndEpsilonS). The room anchor is authoritative: fire when
         // the expected position reaches the end even if this tab's player
         // state/duration reporting is quirky — local paused/ended state is
         // deliberately not gated on. Never while scrubbing (early return).
         if (
           Number.isFinite(duration) &&
-          duration > TRACK_END_EPSILON_S * 2 &&
-          (target.position >= duration - TRACK_END_EPSILON_S ||
-            actual >= duration - TRACK_END_EPSILON_S ||
+          duration > PLAYER.trackEndEpsilonS * 2 &&
+          (target.position >= duration - PLAYER.trackEndEpsilonS ||
+            actual >= duration - PLAYER.trackEndEpsilonS ||
             instance.ended())
         ) {
           sendTrackEnded()
@@ -579,8 +536,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
           !embedBlocked &&
           instance.paused() &&
           !instance.ended() &&
-          (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS) &&
-          now - lastPlayAt >= PLAYPAUSE_MIN_INTERVAL_MS
+          (!instance.seeking() || now - lastSeekAt > PLAYER.seekingStaleMs) &&
+          now - lastPlayAt >= PLAYER.playPauseMinIntervalMs
         ) {
           lastPlayAt = now
           if (!tryTechPlay()) void instance.play()
@@ -606,9 +563,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
           !embedBlocked &&
           Number.isFinite(duration) &&
           duration > 0 &&
-          Math.abs(actual - target.position) > SEEK_ARRIVAL_TOLERANCE_S &&
-          (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS) &&
-          now - lastRecoverySeekAt >= 3_000
+          Math.abs(actual - target.position) > PLAYER.seekArrivalToleranceS &&
+          (!instance.seeking() || now - lastSeekAt > PLAYER.seekingStaleMs) &&
+          now - lastRecoverySeekAt >= PLAYER.pausedRecoveryCooldownMs
         ) {
           lastRecoverySeekAt = now
           lastSeekAt = now
@@ -627,7 +584,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
             !get().unlocked &&
             Number.isFinite(duration) &&
             duration > 0 &&
-            Math.abs(actual - target.position) > SEEK_ARRIVAL_TOLERANCE_S &&
+            Math.abs(actual - target.position) > PLAYER.seekArrivalToleranceS &&
             seekFallbackKey !== target.anchorKey
           ) {
             // Locked tabs don't seek via applyTarget; issue the paused seek
@@ -642,8 +599,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
           const arrived =
             embedBlocked ||
             (Number.isFinite(duration) &&
-              Math.abs(actual - target.position) <= SEEK_ARRIVAL_TOLERANCE_S &&
-              (!instance.seeking() || now - lastSeekAt > SEEKING_STALE_MS))
+              Math.abs(actual - target.position) <= PLAYER.seekArrivalToleranceS &&
+              (!instance.seeking() || now - lastSeekAt > PLAYER.seekingStaleMs))
           if (arrived) {
             seekAckedKey = target.anchorKey
             useRoomStore.getState().send({

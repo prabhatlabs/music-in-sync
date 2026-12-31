@@ -7,7 +7,7 @@ A shared YouTube Music in-sync player: create a room, share the code, and everyo
 - **Bun workspaces**: `client`, `server`, `shared`
 - **Client**: Vite + React + TypeScript, Zustand, Tailwind CSS v4, shadcn/ui (preset `b1wCeKmolM`), YouTube IFrame Player API
 - **Server**: Bun + Hono + WebSocket, rooms stored in Redis with in-memory fallback
-- **Shared**: TypeScript protocol/domain types
+- **Shared**: TypeScript protocol/domain types plus all app configuration, limits, defaults, and timing constants (`shared/src/config.ts`)
 
 ## Getting started
 

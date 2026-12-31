@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ServerMessage } from '@music-in-sync/shared'
 import { MemoryRoomStore } from '../data'
-import { ROOM_GRACE_MS } from './constants'
+import { ROOM } from '@music-in-sync/shared'
 import { RoomManager } from './RoomManager'
 import type { SocketSession } from './types'
 
@@ -120,7 +120,7 @@ describe('RoomManager persistence', () => {
     // Expired while the server was down: treated as gone and removed.
     const stale = await store.load('ROOM03')
     expect(stale).not.toBeNull()
-    await store.save({ ...stale!, emptySince: Date.now() - ROOM_GRACE_MS - 1 })
+    await store.save({ ...stale!, emptySince: Date.now() - ROOM.emptyTtlMs - 1 })
 
     const next = new RoomManager(store)
     expect(await next.getState('ROOM03')).toBeNull()

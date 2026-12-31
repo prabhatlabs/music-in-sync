@@ -1,9 +1,7 @@
 import type { LyricLine } from '@music-in-sync/shared'
+import { LYRICS } from '@music-in-sync/shared'
 import { parseLrc } from './lrc'
 import type { LrclibRecord, TrackCandidate } from './types'
-
-/** LRCLIB's own signature lookup uses a ±2 second duration window. */
-export const SYNC_DURATION_TOLERANCE_S = 2
 
 const VERSION_WORDS =
   /\b(?:live|remix|remixed|mix|acoustic|unplugged|instrumental|karaoke|cover|demo|edit|version|session|mono|stereo|sped\s*up|slowed|nightcore|8d|orchestral|piano)\b/i
@@ -248,7 +246,7 @@ export function selectBestRecords(
       parsedSynced.length > 0 ? parsedSynced.map((line) => line.text).join('\n') : null
     const plainLyrics = normalizePlainLyrics(record.plainLyrics) ?? derivedPlain
 
-    if (parsedSynced.length > 0 && durationDelta <= SYNC_DURATION_TOLERANCE_S) {
+    if (parsedSynced.length > 0 && durationDelta <= LYRICS.syncDurationToleranceS) {
       syncedCandidates.push({
         item: { record, syncedLines: parsedSynced, plainLyrics },
         rank: metadataScore - durationDelta * 0.2,

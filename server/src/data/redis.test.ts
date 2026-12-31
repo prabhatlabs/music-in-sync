@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { RedisClient } from 'bun'
 import { connectRedisClient, resolveRedisUrl } from './client'
-import { EMPTY_ROOM_TTL_MS, roomKey } from './keys'
+import { ROOM } from '@music-in-sync/shared'
+import { roomKey } from './keys'
 import { MemoryRoomStore } from './memory'
 import {
   deserializeRoom,
@@ -81,12 +82,25 @@ describe('room serialization', () => {
     expect(deserializeRoom('{"code":"ABC123"}')).toBeNull()
   })
 
+  test('hydrates missing or out-of-range capacity from shared room config', () => {
+    const { maxMembers: _missing, ...withoutCapacity } = sampleRoom()
+    expect(deserializeRoom(JSON.stringify(withoutCapacity))?.maxMembers).toBe(
+      ROOM.members.default,
+    )
+    expect(deserializeRoom(JSON.stringify({ ...withoutCapacity, maxMembers: 999 }))?.maxMembers).toBe(
+      ROOM.members.max,
+    )
+    expect(deserializeRoom(JSON.stringify({ ...withoutCapacity, maxMembers: 1 }))?.maxMembers).toBe(
+      ROOM.members.min,
+    )
+  })
+
   test('empty rooms get a TTL, occupied rooms do not', () => {
     expect(emptyRoomTTLMs(sampleRoom())).toBeNull()
     const ttl = emptyRoomTTLMs(sampleRoom({ emptySince: Date.now() }))
     expect(ttl).not.toBeNull()
     expect(ttl!).toBeGreaterThan(0)
-    expect(ttl!).toBeLessThanOrEqual(EMPTY_ROOM_TTL_MS)
+    expect(ttl!).toBeLessThanOrEqual(ROOM.emptyTtlMs)
     expect(emptyRoomTTLMs(sampleRoom({ emptySince: 0 }))).toBe(0)
   })
 })
@@ -152,7 +166,7 @@ describe('RedisRoomStore', () => {
     await store.save({ ...room, emptySince: Date.now() })
     const ttl = await client!.ttl(roomKey(code))
     expect(ttl).toBeGreaterThan(0)
-    expect(ttl).toBeLessThanOrEqual(EMPTY_ROOM_TTL_MS / 1000)
+    expect(ttl).toBeLessThanOrEqual(ROOM.emptyTtlMs / 1000)
 
     await store.save(room)
     expect(await client!.ttl(roomKey(code))).toBe(-1)

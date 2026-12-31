@@ -1,4 +1,4 @@
-import { VIDEO_ID_PATTERN } from '@music-in-sync/shared'
+import { LYRICS_LIMITS, VIDEO_ID_PATTERN } from '@music-in-sync/shared'
 import { Hono } from 'hono'
 import { LyricsUpstreamError } from '../lyrics/errors'
 import type { LyricsServiceLike } from '../lyrics/service'
@@ -16,10 +16,10 @@ export function createLyricsRoutes(lyrics: LyricsServiceLike): Hono {
     if (videoId && !VIDEO_ID_PATTERN.test(videoId)) {
       return c.json({ error: 'A valid video ID is required.' }, 400)
     }
-    if (!title || title.length > 200) {
+    if (!title || title.length > LYRICS_LIMITS.titleMaxLength) {
       return c.json({ error: 'A valid track title is required.' }, 400)
     }
-    if (!artist || artist.length > 160) {
+    if (!artist || artist.length > LYRICS_LIMITS.artistMaxLength) {
       return c.json({ error: 'A valid artist name is required.' }, 400)
     }
 
@@ -27,8 +27,8 @@ export function createLyricsRoutes(lyrics: LyricsServiceLike): Hono {
     if (
       !rawDuration ||
       !Number.isInteger(duration) ||
-      duration < 1 ||
-      duration > 3600
+      duration < LYRICS_LIMITS.durationMinSeconds ||
+      duration > LYRICS_LIMITS.durationMaxSeconds
     ) {
       return c.json({ error: 'A valid track duration in seconds is required.' }, 400)
     }

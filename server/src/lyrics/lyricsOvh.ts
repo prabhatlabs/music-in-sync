@@ -1,4 +1,4 @@
-const DEFAULT_TIMEOUT_MS = 7_000
+import { LYRICS } from '@music-in-sync/shared'
 
 export interface LyricsOvhClientOptions {
   fetch?: typeof fetch
@@ -12,7 +12,7 @@ export class LyricsOvhClient {
 
   constructor(options: LyricsOvhClientOptions = {}) {
     this.fetchFn = options.fetch ?? fetch
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs ?? LYRICS.ovhTimeoutMs
   }
 
   async getPlain(artist: string, title: string): Promise<string | null> {

@@ -1,3 +1,4 @@
+import { PLAYER } from '@music-in-sync/shared'
 import { useEffect } from 'react'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -36,7 +37,7 @@ export function TrackInfoSection() {
 
   const { playback } = room
   const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
-  const inSync = drift < 0.8
+  const inSync = drift < PLAYER.displayDriftThresholdS
   const displayTime = isScrubbing ? scrubTime : currentTime
 
   return (

@@ -1,9 +1,9 @@
 import type { LyricLine } from '@music-in-sync/shared'
+import { LYRICS } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './errors'
 import { normalizePlainLyrics } from './matching'
 
 const DEFAULT_BASE_URL = 'https://music.youtube.com'
-const DEFAULT_TIMEOUT_MS = 7_000
 const ANDROID_MUSIC_VERSION = '7.21.50'
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:88.0) Gecko/20100101 Firefox/88.0'
@@ -178,7 +178,7 @@ export class YouTubeLyricsClient {
   constructor(options: YouTubeLyricsClientOptions = {}) {
     this.fetchFn = options.fetch ?? fetch
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs ?? LYRICS.youtubeTimeoutMs
     this.now = options.now ?? Date.now
   }
 

@@ -4,8 +4,8 @@ import {
   cleanArtist,
   cleanTitle,
   selectBestRecords,
-  SYNC_DURATION_TOLERANCE_S,
 } from './matching'
+import { LYRICS } from '@music-in-sync/shared'
 import type { LrclibRecord } from './types'
 
 function record(overrides: Partial<LrclibRecord> = {}): LrclibRecord {
@@ -66,7 +66,7 @@ describe('selectBestRecords', () => {
 
   test('accepts synced lyrics within the duration tolerance', () => {
     const result = selectBestRecords(
-      [record({ duration: 200 + SYNC_DURATION_TOLERANCE_S })],
+      [record({ duration: 200 + LYRICS.syncDurationToleranceS })],
       candidate,
       200,
     )

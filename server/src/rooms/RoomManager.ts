@@ -1,24 +1,24 @@
 import type {
   ClientMessage,
+  ControlMode,
   Member,
   PlaybackState,
+  RoomCreateOptions,
   RoomState,
   ServerMessage,
   Song,
   Thumbnail,
 } from '@music-in-sync/shared'
-import { expectedPosition } from '@music-in-sync/shared'
+import {
+  ROOM,
+  ROOM_DEFAULTS,
+  SYNC,
+  clampMaxMembers,
+  expectedPosition,
+} from '@music-in-sync/shared'
 import type { RoomStore, StoredRoom } from '../data'
 import { defaultThumbnails, fetchMetadata } from '../youtube'
 import { clientMessageSchema } from './schema'
-import {
-  CODE_ALPHABET,
-  ROOM_GRACE_MS,
-  REPORT_CORRECT_MIN_INTERVAL_MS,
-  REPORT_DRIFT_PLAYING_S,
-  REPORT_DRIFT_PAUSED_S,
-  SEEK_BARRIER_TIMEOUT_MS,
-} from './constants'
 import type { SendFn, SocketSession } from './types'
 
 export type { SendFn, SocketSession } from './types'
@@ -56,8 +56,9 @@ interface Room extends StoredRoom {
 
 function generateRoomCode(): string {
   let code = ''
-  for (let i = 0; i < 6; i++) {
-    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+  for (let i = 0; i < ROOM.code.length; i++) {
+    code +=
+      ROOM.code.characters[Math.floor(Math.random() * ROOM.code.characters.length)]
   }
   return code
 }
@@ -73,16 +74,11 @@ function stoppedPlayback(updatedBy: string | null): PlaybackState {
   }
 }
 
-function clampMaxMembers(value: unknown): number {
-  const n = typeof value === 'number' ? value : 10
-  return Math.max(2, Math.min(20, Math.round(n)))
-}
-
 function createRoom(
   code: string,
   hostId: string,
-  maxMembers = 10,
-  controlMode: 'all' | 'host' = 'all',
+  maxMembers: number = ROOM_DEFAULTS.maxMembers,
+  controlMode: ControlMode = ROOM_DEFAULTS.controlMode,
 ): Room {
   return {
     code,
@@ -90,10 +86,10 @@ function createRoom(
     connections: new Map(),
     playlist: [],
     playback: stoppedPlayback(null),
-    autoplay: true,
-    loopQueue: false,
+    autoplay: ROOM_DEFAULTS.autoplay,
+    loopQueue: ROOM_DEFAULTS.loopQueue,
     maxMembers: clampMaxMembers(maxMembers),
-    controlMode: controlMode === 'host' ? 'host' : 'all',
+    controlMode: controlMode === 'host' ? 'host' : ROOM_DEFAULTS.controlMode,
     pendingSeek: null,
     wasPlayingBeforeEmpty: false,
     emptySince: null,
@@ -245,7 +241,7 @@ export class RoomManager {
       const now = Date.now()
       for (const [code, room] of [...this.rooms]) {
         if (room.connections.size === 0) {
-          if (room.emptySince !== null && now - room.emptySince > ROOM_GRACE_MS) {
+          if (room.emptySince !== null && now - room.emptySince > ROOM.emptyTtlMs) {
             this.rooms.delete(code)
             await this.removeStored(code)
           }
@@ -255,7 +251,7 @@ export class RoomManager {
         // (locked, embed-blocked, stalled tab). It sync-corrects afterwards.
         if (
           room.pendingSeek &&
-          now - room.pendingSeek.createdAt >= SEEK_BARRIER_TIMEOUT_MS
+          now - room.pendingSeek.createdAt >= SYNC.seekBarrierTimeoutMs
         ) {
           await this.resumePendingSeek(room)
         }
@@ -295,7 +291,7 @@ export class RoomManager {
     if (!stored) return null
 
     // The grace timer may have elapsed while the server was down.
-    if (stored.emptySince !== null && Date.now() - stored.emptySince > ROOM_GRACE_MS) {
+    if (stored.emptySince !== null && Date.now() - stored.emptySince > ROOM.emptyTtlMs) {
       await this.removeStored(code)
       return null
     }
@@ -442,9 +438,10 @@ export class RoomManager {
     name: string,
     send: SendFn,
     close: () => void,
-    create?: { maxMembers?: number; controlMode?: 'all' | 'host' },
+    create?: RoomCreateOptions,
   ): Promise<{ ok: true } | { ok: false; message: string }> {
-    const displayName = name.trim().slice(0, 24) || 'Guest'
+    const displayName =
+      name.trim().slice(0, ROOM.name.maxLength) || ROOM.name.default
     let room = await this.loadRoom(code)
     let created = false
     if (!room) {
@@ -511,11 +508,11 @@ export class RoomManager {
     const wrongVideo =
       message.videoId !== playback.videoId || message.songId !== playback.songId
     const pausedMismatch = playback.isPlaying === message.paused
-    const driftLimit = playback.isPlaying ? REPORT_DRIFT_PLAYING_S : REPORT_DRIFT_PAUSED_S
+    const driftLimit = playback.isPlaying ? SYNC.reportDriftPlayingS : SYNC.reportDriftPausedS
     const grossDrift = Math.abs(drift) > driftLimit
 
     if (!wrongVideo && !pausedMismatch && !grossDrift) return
-    if (now - connection.lastCorrectAt < REPORT_CORRECT_MIN_INTERVAL_MS) return
+    if (now - connection.lastCorrectAt < SYNC.reportCorrectMinIntervalMs) return
 
     connection.lastCorrectAt = now
     connection.send({ type: 'sync:correct', playback, serverTime: now })

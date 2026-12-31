@@ -1,4 +1,5 @@
 import type { LyricsResult } from '@music-in-sync/shared'
+import { LYRICS } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './errors'
 import { LrclibClient } from './lrclib'
 import { LyricsOvhClient } from './lyricsOvh'
@@ -10,11 +11,6 @@ import {
 } from './matching'
 import type { LrclibRecord, LyricsLookup, TrackCandidate } from './types'
 import { YouTubeLyricsClient, type YouTubeLyricsResult } from './youtube'
-
-const DEFAULT_REQUEST_GAP_MS = 250
-const DEFAULT_RESULT_TTL_MS = 12 * 60 * 60 * 1000
-const DEFAULT_NOT_FOUND_TTL_MS = 10 * 60 * 1000
-const DEFAULT_MAX_CACHE_ENTRIES = 500
 
 export interface LrclibClientLike {
   search(params: TrackCandidate): Promise<LrclibRecord[]>
@@ -125,10 +121,10 @@ export class LyricsService implements LyricsServiceLike {
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     this.random = options.random ?? Math.random
-    this.requestGapMs = options.requestGapMs ?? DEFAULT_REQUEST_GAP_MS
-    this.resultTtlMs = options.resultTtlMs ?? DEFAULT_RESULT_TTL_MS
-    this.notFoundTtlMs = options.notFoundTtlMs ?? DEFAULT_NOT_FOUND_TTL_MS
-    this.maxCacheEntries = options.maxCacheEntries ?? DEFAULT_MAX_CACHE_ENTRIES
+    this.requestGapMs = options.requestGapMs ?? LYRICS.requestGapMs
+    this.resultTtlMs = options.resultTtlMs ?? LYRICS.resultTtlMs
+    this.notFoundTtlMs = options.notFoundTtlMs ?? LYRICS.notFoundTtlMs
+    this.maxCacheEntries = options.maxCacheEntries ?? LYRICS.maxCacheEntries
   }
 
   async lookup(query: LyricsLookup): Promise<LyricsResult> {
@@ -318,7 +314,7 @@ export class LyricsService implements LyricsServiceLike {
         }
 
         const waitSeconds = Math.max(1, error.retryAfterSeconds)
-        const jitterSeconds = Math.ceil(waitSeconds * 0.3 * this.random())
+        const jitterSeconds = Math.ceil(waitSeconds * LYRICS.retryJitterRatio * this.random())
         const resumeAt = this.now() + (waitSeconds + jitterSeconds) * 1000
         this.cooldownUntil = Math.max(this.cooldownUntil, resumeAt)
 

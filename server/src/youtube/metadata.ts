@@ -1,4 +1,5 @@
 import type { VideoMetadata } from '@music-in-sync/shared'
+import { MEDIA } from '@music-in-sync/shared'
 import { defaultThumbnails } from './thumbnails'
 
 export function fetchMetadata(videoId: string): Promise<VideoMetadata> {
@@ -7,7 +8,7 @@ export function fetchMetadata(videoId: string): Promise<VideoMetadata> {
       `https://www.youtube.com/oembed?url=${encodeURIComponent(
         `https://www.youtube.com/watch?v=${videoId}`,
       )}&format=json`,
-      { signal: AbortSignal.timeout(8000) },
+      { signal: AbortSignal.timeout(MEDIA.metadataTimeoutMs) },
     )
     if (!res.ok) throw new Error('Could not load video metadata from YouTube.')
     const data = (await res.json()) as {

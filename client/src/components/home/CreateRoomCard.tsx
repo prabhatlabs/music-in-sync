@@ -1,3 +1,4 @@
+import { ROOM, ROOM_DEFAULTS, clampMaxMembers, type ControlMode } from '@music-in-sync/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -7,16 +8,14 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Switch } from '../ui/switch'
 
-type RoomModeType = 'all' | 'host';
-
 export default function CreateRoomCard() {
   const navigate = useNavigate()
   const createRoom = useRoomStore((s) => s.createRoom)
   const creating = useRoomStore((s) => s.creatingRoom)
-  const [maxMembers, setMaxMembers] = useState(10)
-  const [controlMode, setControlMode] = useState<RoomModeType>('all')
+  const [maxMembers, setMaxMembers] = useState<number>(ROOM_DEFAULTS.maxMembers)
+  const [controlMode, setControlMode] = useState<ControlMode>(ROOM_DEFAULTS.controlMode)
 
-  function handleChangeMode(checked) {
+  function handleChangeMode(checked: boolean) {
     setControlMode(checked ? "all" : "host")
   }
 
@@ -39,18 +38,18 @@ export default function CreateRoomCard() {
           <Input
             id="room-capacity"
             type="number"
-            min={2}
-            max={20}
+            min={ROOM.members.min}
+            max={ROOM.members.max}
             value={maxMembers}
             onChange={(e) => {
               const next = Number(e.target.value)
               if (Number.isFinite(next)) {
-                setMaxMembers(Math.min(20, Math.max(2, Math.round(next))))
+                setMaxMembers(clampMaxMembers(next))
               }
             }}
           />
           <p className="text-xs text-muted-foreground">
-            Includes you. Choose between 2 and 20.
+            Includes you. Choose between {ROOM.members.min} and {ROOM.members.max}.
           </p>
         </div>
 
