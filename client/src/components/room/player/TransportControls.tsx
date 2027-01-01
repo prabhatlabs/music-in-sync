@@ -15,11 +15,12 @@ export function TransportControls() {
   if (!room) return null
 
   const { playback } = room
-  const canControl = room.controlMode === 'all' || room.hostId === clientId
+  const isHost = room.hostId === clientId
+  const canControl = room.controlMode === 'all' || isHost
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
           size="icon-lg"
           variant="ghost"
@@ -84,9 +85,13 @@ export function TransportControls() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        {canControl
+        {
+          isHost
+          ? "You are host."
+          : canControl
           ? 'You can control playback and edit the queue.'
-          : 'Only the host can control playback and edit the queue right now.'}
+              : 'Host only control.'
+        }
       </p>
     </>
   )

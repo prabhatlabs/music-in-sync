@@ -19,6 +19,7 @@ export function AppHeader() {
   const roomCode = useRoomStore((s) => s.roomCode)
   const closeRoom = useRoomStore((s) => s.closeRoom)
   const status = useRoomStore((s) => s.status)
+  const clientId = useRoomStore((s) => s.clientId)
 
   const audioOnly = usePlayerStore((s) => s.audioOnly)
   const toggleAudioOnly = usePlayerStore((s) => s.toggleAudioOnly)
@@ -29,6 +30,8 @@ export function AppHeader() {
   const forceSync = usePlayerStore((s) => s.forceSync)
 
   const { open } = useDialog()
+
+  const isHost = room.hostId === clientId
 
   const [copied, setCopied] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -85,14 +88,14 @@ export function AppHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-card/50 backdrop-blur supports-[backdrop-filter]:bg-card/40">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <header className="sticky top-0 z-40 border-b bg-card/90 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-2 md:px-4 py-2">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-3">
             <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Music2 className="size-5" />
             </div>
-            <div>
+            <div className=''>
               <h1 className="font-heading text-lg font-bold leading-tight">Music in Sync</h1>
               <p className="text-xs text-muted-foreground">Listen together, in real time</p>
             </div>
@@ -104,23 +107,23 @@ export function AppHeader() {
             <>
               <Button
                 type="button"
-                variant='outline'
-                onClick={() => open('members')}
+                variant='success'
+                size='sm'
+                onClick={() => isHost ? open('members') : ""}
                 aria-label="Show room members"
-                className="bg-green-300 dark:bg-green-700"
               >
                 <Radio />
                 {room!.members.length || '-'}/{room.maxMembers || "-"}
               </Button>
 
-              <Button variant="outline" size="default" onClick={() => void copyInvite()}>
+              <Button variant="outline" size='sm' onClick={() => void copyInvite()}>
                 {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}
                 <span className="font-mono tracking-widest">{roomCode}</span>
               </Button>
 
               <Button
                 variant="outline"
-                size="icon"
+                size="icon-sm"
                 onClick={handleForceSync}
                 disabled={forceSyncDisabled}
                 aria-label="Force sync with room"
@@ -134,7 +137,7 @@ export function AppHeader() {
 
               <Button
                 variant="outline"
-                size="icon"
+                size="icon-sm"
                 onClick={toggleAudioOnly}
                 aria-pressed={audioOnly}
                 aria-label={audioOnly ? 'Switch to video mode' : 'Switch to audio only mode'}
@@ -147,7 +150,7 @@ export function AppHeader() {
           <ModeToggle />
 
           {showRoomActions && (
-            <Button variant="destructive" size="icon" onClick={leaveRoom} aria-label="Leave room">
+            <Button variant="destructive" size="icon-sm" onClick={leaveRoom} aria-label="Leave room">
               <LogOut />
             </Button>
           )}

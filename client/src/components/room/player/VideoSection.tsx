@@ -98,8 +98,8 @@ export function VideoSection() {
         <div
           className={
             audioOnly
-              ? 'pointer-events-none fixed -left-[10000px] top-0 size-[200px] opacity-0'
-              : 'relative z-10 aspect-video w-full overflow-hidden rounded-t-xl bg-black'
+              ? 'pointer-events-none fixed -left-[10000px] top-0 size-50 opacity-0'
+              : 'relative z-10 aspect-video w-full overflow-hidden rounded-t-xl'
           }
           aria-hidden={audioOnly || undefined}
         >

@@ -53,11 +53,11 @@ export function RoomView() {
   return (
     <div className="flex-1 overflow-x-clip">
       <main
-        className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 ${
+        className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-3 md:p-4 ${
           queuePanelOpen ? 'lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]' : ''
         }`}
       >
-        <div className="space-y-4">
+        <div className="space-y-3 md:space-y-4">
           <PlayerCard />
           <LyricsCard />
         </div>

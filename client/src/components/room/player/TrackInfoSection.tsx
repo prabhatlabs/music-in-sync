@@ -44,7 +44,7 @@ export function TrackInfoSection() {
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate font-heading text-xl font-semibold">
+          <h2 className="truncate font-heading text-lg font-semibold">
             {currentSong?.title ?? 'Nothing playing'}
           </h2>
           <p className="truncate text-sm text-muted-foreground">

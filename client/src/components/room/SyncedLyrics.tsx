@@ -104,7 +104,7 @@ export function SyncedLyrics({
   }
 
   return (
-    <div className="space-y-2 relative">
+    <div className="space-y-2 relative w-full">
         {autoScrollPaused && (
           <Button className={'absolute top-2 right-2'} size="xs" variant="secondary" onClick={jumpToCurrent}>
             Jump to current
@@ -125,7 +125,7 @@ export function SyncedLyrics({
         onKeyDown={(event) => {
           if (isScrollKey(event.key)) pauseAutoScroll()
         }}
-        className="h-80 overflow-y-auto rounded-lg bg-muted/30 px-2 py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-80 flex flex-col items-center overflow-y-auto py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         {lines.map((line, index) => {
           const active = index === activeIndex
@@ -140,9 +140,9 @@ export function SyncedLyrics({
               aria-current={active ? 'true' : undefined}
               onClick={() => seekToLine(line.timeMs)}
               className={cn(
-                'hover:bg-muted/60 hover:text-foreground block w-fit rounded-md px-3 py-1.5 text-left text-sm leading-6 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'hover:bg-background/60 hover:text-foreground block w-fit rounded-md px-2 py-1 text-center text-sm leading-6 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
                 active
-                  ? 'font-bold text-xl'
+                  ? 'font-semibold text-xl'
                   : 'text-muted-foreground',
               )}
             >

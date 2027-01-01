@@ -32,7 +32,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   if (playlist.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center">
+      <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center bg-secondary p-2 rounded-xl">
         <p className="text-sm text-muted-foreground">
           The queue is empty. Search or paste a YouTube Music link to start.
         </p>
@@ -46,7 +46,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   return (
     <ScrollArea className={scrollAreaClassName}>
-      <ol className="space-y-1">
+      <ol className="space-y-1 bg-secondary p-1 rounded-xl">
         {playlist.map((song, index) => {
           const isCurrent = song.id === currentSongId
           return (
@@ -63,7 +63,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
               onDragEnd={() => setDraggedIndex(null)}
               className={`group flex items-center gap-1 lg:gap-2 rounded-lg border p-1 transition-colors ${
                 isCurrent
-                  ? 'border-primary/50 bg-primary/10'
+                  ? 'border-primary/40 bg-primary/10'
                   : 'border-transparent hover:bg-accent'
               }`}
             >
@@ -84,7 +84,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
                   alt=""
                   draggable={false}
                   className={`size-10 rounded object-cover transition-opacity ${
-                    isCurrent ? 'opacity-50' : ''
+                    isCurrent ? 'opacity-35' : ''
                   }`}
                 />
                 {isCurrent && (
