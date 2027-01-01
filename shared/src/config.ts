@@ -119,6 +119,10 @@ export const PLAYER = {
   wrongSourceGraceMs: 2_500,
   pausedRecoveryCooldownMs: 3_000,
   displayDriftThresholdS: 0.8,
+  /** Manual force-sync (header button): seek this tab when drift exceeds this. */
+  manualForceThresholdS: 0.35,
+  /** Minimum delay between manual force-sync clicks (anti spam-click loop). */
+  manualForceCooldownMs: 3_000,
   updateIntervalMs: 500,
 } as const
 

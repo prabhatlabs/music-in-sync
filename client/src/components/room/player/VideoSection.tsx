@@ -1,76 +1,60 @@
-import type { Song } from '@music-in-sync/shared'
-import { isEmbedBlockedError } from '@music-in-sync/shared'
-import { ExternalLink, Headphones, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
 import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { AmbienceGlow } from '@/components/room/player/AmbienceGlow'
-import { AudioGradientBackground } from '@/components/room/player/AudioGradientBackground'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { ThemePalette } from '@/lib/imageColors'
 import { useImagePalette } from '@/lib/imageColors'
+import { useDialogStore } from '@/stores/dialogStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
-
-interface VideoSectionProps {
-  onAddClick: () => void
-}
+import type { Song } from '@music-in-sync/shared'
+import { isEmbedBlockedError } from '@music-in-sync/shared'
+import { ExternalLink, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
 
 interface AudioOnlyViewProps {
   song: Song | null
   palette: ThemePalette
   canControl: boolean
-  onAddClick: () => void
 }
 
-function AudioOnlyView({ song, palette, canControl, onAddClick }: AudioOnlyViewProps) {
+function AudioOnlyView({ song, palette, canControl }: AudioOnlyViewProps) {
+  const open = useDialogStore((s) => s.open)
   const hasCover = (song?.thumbnail.length ?? 0) > 0
 
   return (
     <div className="relative z-10 flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-t-xl p-6 text-center">
-      <AudioGradientBackground palette={palette} />
-
-      <div className="relative flex flex-col items-center gap-4">
         {song && hasCover ? (
           <div
-            className="rounded-xl"
-            style={{ boxShadow: `0 24px 60px -12px ${palette.glow}` }}
+            className="rounded-xl absolute bottom-0 left-4 h-fit w-fit"
+            // style={{ boxShadow: `0 24px 60px -12px ${palette.glow}` }}
           >
             <CoverImage
               thumbnails={song.thumbnail}
               size="lg"
               alt=""
-              className="size-40 rounded-xl object-cover shadow-2xl ring-1 ring-foreground/15 sm:size-48"
+              className="size-20 md:size-28 lg:size-40 rounded-lg object-cover"
             />
           </div>
         ) : (
-          <div className="flex size-40 items-center justify-center rounded-xl bg-background/20 backdrop-blur-sm sm:size-48">
+          <div className="flex size-20 md:size-28 lg:size-40 items-center justify-center rounded-xl bg-background/20 backdrop-blur-sm">
             <Music2 className="size-12 text-foreground/50" />
           </div>
         )}
 
-        {song ? (
-          <Badge variant="secondary" className="gap-1">
-            <Headphones className="size-3" />
-            Audio only
-          </Badge>
-        ) : (
+        {!song && (
           <div className='space-y-2'>
-            <p className="text-sm font-medium" style={{ color: palette.foreground }}>
-              Add a song to start playing together
-            </p>
-            <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
+            <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>
               <Plus />
               Add a song
             </Button>
           </div>
         )}
-      </div>
     </div>
   )
 }
 
-export function VideoSection({ onAddClick }: VideoSectionProps) {
+export function VideoSection() {
+  const open = useDialogStore((s) => s.open)
   const room = useRoomStore((s) => s.room)
   const clientId = useRoomStore((s) => s.clientId)
   const send = useRoomStore((s) => s.send)
@@ -126,7 +110,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
           <div className="relative bg-linear-to-b from-60% from-secondary/40 z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-xl text-center text-muted-foreground">
             <Music2 className="size-10 opacity-40" />
             <p className="text-sm">Add a song to start playing together</p>
-            <Button size="sm" variant="secondary" onClick={onAddClick} disabled={!canControl}>
+            <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>
               <Plus />
               Add a song
             </Button>
@@ -135,12 +119,7 @@ export function VideoSection({ onAddClick }: VideoSectionProps) {
       )}
 
       {audioOnly && (
-        <AudioOnlyView
-          song={currentSong}
-          palette={palette}
-          canControl={canControl}
-          onAddClick={onAddClick}
-        />
+        <AudioOnlyView song={currentSong} palette={palette} canControl={canControl} />
       )}
 
       {videoId && !unlocked && (

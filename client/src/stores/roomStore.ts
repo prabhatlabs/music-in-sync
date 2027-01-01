@@ -25,6 +25,9 @@ interface RoomStore {
   /** Bumped when the server unicasts sync:correct at this client, so the
    *  next sync applies the anchor forced (targeted fix for this tab only). */
   forceSyncNonce: number
+  /** Bumped by the manual force-sync button in the header, so the next sync
+   *  applies the anchor forced for this tab immediately (bypassing settle). */
+  manualForceSyncNonce: number
   creatingRoom: boolean
   terminalError: string | null
   clearTerminalError: () => void
@@ -32,6 +35,9 @@ interface RoomStore {
   createRoom: (options?: RoomCreateOptions) => Promise<string | null>
   openRoom: (code: string) => void
   closeRoom: () => void
+  /** Manual force-sync: refresh the clock estimate now (immediate ping) and
+   *  bump manualForceSyncNonce so SyncController re-applies the anchor forced. */
+  requestForceSync: () => void
   send: (message: ClientMessage) => void
 }
 
@@ -137,6 +143,12 @@ function handleServerMessage(message: ServerMessage): void {
   }
 }
 
+function sendPing(ws: WebSocket): void {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() } satisfies ClientMessage))
+  }
+}
+
 function connect(code: string): void {
   teardownSocket()
   clearTimers()
@@ -163,11 +175,7 @@ function connect(code: string): void {
       } satisfies ClientMessage),
     )
     useRoomStore.setState({ status: 'connected' })
-    pingTimer = setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() } satisfies ClientMessage))
-      }
-    }, CONNECTION.pingIntervalMs)
+    pingTimer = setInterval(() => sendPing(ws), CONNECTION.pingIntervalMs)
   }
 
   ws.onmessage = (event) => {
@@ -207,6 +215,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   clockOffset: 0,
   rtt: 0,
   forceSyncNonce: 0,
+  manualForceSyncNonce: 0,
   creatingRoom: false,
   terminalError: null,
 
@@ -263,6 +272,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
   },
 
   clearTerminalError: () => set({ terminalError: null }),
+
+  requestForceSync: () => {
+    if (socket) sendPing(socket)
+    set((s) => ({ manualForceSyncNonce: s.manualForceSyncNonce + 1 }))
+  },
 
   send: (message) => {
     if (socket?.readyState !== WebSocket.OPEN) {

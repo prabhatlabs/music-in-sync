@@ -4,6 +4,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useDialogStore } from '@/stores/dialogStore'
 import { AddSongDialog } from '@/components/dialogs/AddSongDialog'
 import { MembersDialog } from '@/components/dialogs/MembersDialog'
+import { QueueDialog } from '@/components/dialogs/QueueDialog'
 import type { OpenDialog } from '@/components/dialogs/types'
 
 function DialogEntry({ dialog }: { dialog: OpenDialog }) {
@@ -20,11 +21,14 @@ function DialogEntry({ dialog }: { dialog: OpenDialog }) {
         className={
           dialog.type === 'members'
             ? 'sm:max-w-md'
-            : 'flex max-h-[min(36rem,calc(100svh-2rem))] max-w-lg flex-col overflow-hidden'
+            : dialog.type === 'queue'
+              ? 'flex max-h-[min(42rem,calc(100svh-2rem))] flex-col overflow-hidden'
+              : 'flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden'
         }
       >
         {dialog.type === 'addSong' && <AddSongDialog id={dialog.id} />}
         {dialog.type === 'members' && <MembersDialog id={dialog.id} />}
+        {dialog.type === 'queue' && <QueueDialog id={dialog.id} />}
       </DialogContent>
     </Dialog>
   )

@@ -18,6 +18,9 @@ export interface SyncTarget {
   anchorServerTime: number
   /** Server unicast sync:correct for this tab: re-apply the anchor now. */
   force?: boolean
+  /** Manual header force-sync for this tab: like force, but also bypasses the
+   *  seek settle window at the (lower) manual threshold. One-shot. */
+  manual?: boolean
 }
 
 interface PlayerStore {
@@ -35,6 +38,11 @@ interface PlayerStore {
   sync: (target: SyncTarget) => void
   updateTime: () => void
   report: () => void
+  /** Manual force-sync for this tab only (header button): re-apply the latest
+   *  anchor now, bypassing settle/recovery guards, and report to the server
+   *  as a backstop. Returns false when guarded out (cooldown, locked tab,
+   *  no track, disconnected, scrubbing, embed-blocked). */
+  forceSync: () => boolean
   setEmbedError: (code: number | null) => void
   beginScrub: () => void
   updateScrub: (time: number) => void
@@ -55,6 +63,8 @@ let lastSeekAt = 0
 let lastPlayAt = 0
 let lastPauseAt = 0
 let lastReportAt = 0
+/** Last manual header force-sync click (anti spam-click loop). */
+let lastManualForceAt = 0
 /** Key (songId|anchorKey) for which track:ended was already sent, so the
  *  ended-event path and the near-end fallback can't double-report. */
 let endedReportedKey: string | null = null
@@ -112,7 +122,12 @@ function applyTarget(): void {
     // A forced sync (server unicast after this tab reported gross drift)
     // re-applies the anchor immediately; gross forced drift even bypasses
     // the settle window, since the server judged this tab badly off.
+    // A manual force-sync (header button) likewise bypasses the settle
+    // window — the user explicitly asked — but still respects skipSeek,
+    // loaded metadata, and an in-progress seek, and it is one-shot, so it
+    // cannot become the poor-network correction loop the settle guards.
     const forced = target.force === true
+    const manual = target.manual === true
     const forcedGross =
       forced &&
       Math.abs(diff) > (target.isPlaying ? PLAYER.forcedGrossPlayingS : PLAYER.forcedGrossPausedS)
@@ -121,9 +136,13 @@ function applyTarget(): void {
     // Paused-anchor seeks bypass the settle window: seeking while paused
     // does not cause the playing-seek correction loop the settle guards.
     const pausedSeek = !target.isPlaying && isNewAnchor
-    if (!skipSeek && ((!inSettle || forcedGross || pausedSeek) && !playerSeeking && loaded)) {
+    if (!skipSeek && ((!inSettle || forcedGross || pausedSeek || manual) && !playerSeeking && loaded)) {
       if (isNewAnchor || forced) {
-        const threshold = target.isPlaying ? PLAYER.anchorThresholdPlayingS : PLAYER.anchorThresholdPausedS
+        const threshold = manual
+          ? PLAYER.manualForceThresholdS
+          : target.isPlaying
+            ? PLAYER.anchorThresholdPlayingS
+            : PLAYER.anchorThresholdPausedS
         shouldSeek = Math.abs(diff) > threshold
         if (!shouldSeek) appliedAnchorKey = target.anchorKey
       } else if (now - lastSeekAt >= PLAYER.recoveryCooldownMs) {
@@ -269,8 +288,11 @@ function sendTrackEnded(): void {
 
 /** Tell the server this tab is off-anchor (drift or play-state mismatch) so
  *  it can unicast a forced correction. Silent while healthy; `force` bypasses
- *  the client rate limit for event-driven reports. */
-function sendSyncReport(force: boolean): void {
+ *  the client rate limit for event-driven reports. `bypassDriftGate` (manual
+ *  force-sync only) also sends when local drift looks small — a wrong local
+ *  clock offset can hide real drift from this tab while the server sees it
+ *  gross; the server still applies its own gross/rate checks before correcting. */
+function sendSyncReport(force: boolean, bypassDriftGate = false): void {
   if (!instance) return
   const now = Date.now()
   if (!force && now - lastReportAt < PLAYER.reportMinIntervalMs) return
@@ -288,7 +310,7 @@ function sendSyncReport(force: boolean): void {
   }
   const drift = Math.abs(target.position - position)
   const pausedMismatch = target.isPlaying === paused
-  if (drift <= PLAYER.reportDriftThresholdS && !pausedMismatch) return
+  if (!bypassDriftGate && drift <= PLAYER.reportDriftThresholdS && !pausedMismatch) return
   lastReportAt = now
   useRoomStore.getState().send({
     type: 'sync:report',
@@ -617,6 +639,31 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   report: () => {
     sendSyncReport(false)
+  },
+
+  forceSync: () => {
+    const state = get()
+    if (!instance || state.isScrubbing || !state.unlocked) return false
+    if (isEmbedBlockedError(state.embedError)) return false
+    const roomState = useRoomStore.getState()
+    if (roomState.status !== 'connected') return false
+    const playback = roomState.room?.playback
+    if (!playback?.songId || playback.songId !== currentSongId) return false
+    const target = latestTarget
+    if (!target?.songId || target.songId !== currentSongId) return false
+    if (target.videoId && loadedVideoId && target.videoId !== loadedVideoId) return false
+    const now = Date.now()
+    if (now - lastManualForceAt < PLAYER.manualForceCooldownMs) return false
+    lastManualForceAt = now
+    // Bump the manual nonce (SyncController turns it into a manual sync with a
+    // fresh expected position) and refresh the clock ping in the same call.
+    roomState.requestForceSync()
+    // Backstop: report the pre-seek position so the server can unicast a
+    // forced sync:correct if this tab is still grossly off (e.g. the local
+    // snapped using a stale clock offset). This is a unicast to this tab
+    // only — the room's playback is never touched.
+    sendSyncReport(true, true)
+    return true
   },
 
   setEmbedError: (code) => set({ embedError: code }),

@@ -82,11 +82,11 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
       <DialogHeader className="shrink-0 pr-8">
         <DialogTitle>Add a song</DialogTitle>
         <DialogDescription>
-          Anyone in the room can search or paste a YouTube / YouTube Music link.
+          Search or paste a YouTube / YouTube Music link.
         </DialogDescription>
       </DialogHeader>
 
-      <Tabs defaultValue="search" className="min-h-0 flex-1 overflow-hidden">
+      <Tabs defaultValue="search" className="min-h-0 flex-1 overflow-hidden px-1">
         <TabsList className="w-full shrink-0">
           <TabsTrigger value="search" className="flex-1">
             <Search className="size-4" />
@@ -98,8 +98,8 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="search" className="mt-3 flex min-h-0 flex-col gap-3">
-          <form className="flex shrink-0 gap-2 px-1" onSubmit={onSubmitSearch}>
+        <TabsContent value="search" className="mt-0 flex min-h-0 flex-col gap-2">
+          <form className="flex shrink-0 gap-2" onSubmit={onSubmitSearch}>
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -117,7 +117,7 @@ export function AddSongDialog({ id }: AddSongDialogProps) {
                 {results.map((result) => (
                   <div
                     key={result.videoId}
-                    className="flex items-center gap-3 rounded-md p-2 hover:bg-accent"
+                    className="flex items-center gap-3 rounded-md p-1 hover:bg-accent"
                     onClick={() => addResult(result)}
                   >
                     <CoverImage

@@ -1,7 +1,8 @@
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
 import { Button } from '@/components/ui/button'
 import { useRoomStore } from '@/stores/roomStore'
-import { useDialog } from '@/hooks/useDialog'
+import { useDialogStore } from '@/stores/dialogStore'
+import { useUiStore } from '@/stores/uiStore'
 import { Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import PlayerCard from './PlayerCard'
@@ -15,7 +16,8 @@ export function RoomView() {
   const terminalError = useRoomStore((s) => s.terminalError)
   const closeRoom = useRoomStore((s) => s.closeRoom)
 
-  const { open, closeAll } = useDialog()
+  const closeAll = useDialogStore((s) => s.closeAll)
+  const queuePanelOpen = useUiStore((s) => s.queuePanelOpen)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -50,13 +52,21 @@ export function RoomView() {
 
   return (
     <div className="flex-1 overflow-x-clip">
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <main
+        className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-4 ${
+          queuePanelOpen ? 'lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]' : ''
+        }`}
+      >
         <div className="space-y-4">
-          <PlayerCard onAddClick={() => open('addSong')} />
+          <PlayerCard />
           <LyricsCard />
         </div>
 
-        <PlaylistPanel onAddClick={() => open('addSong')} />
+        {queuePanelOpen && (
+          <div className="hidden lg:block">
+            <PlaylistPanel />
+          </div>
+        )}
       </main>
     </div>
   )

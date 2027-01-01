@@ -1,11 +1,16 @@
-import { ListVideo, Pause, Play, Repeat, SkipBack, SkipForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useDialogStore } from '@/stores/dialogStore'
 import { useRoomStore } from '@/stores/roomStore'
+import { useUiStore } from '@/stores/uiStore'
+import { ListMusic, Pause, Play, Repeat, SkipBack, SkipForward } from 'lucide-react'
 
 export function TransportControls() {
   const room = useRoomStore((s) => s.room)
   const clientId = useRoomStore((s) => s.clientId)
   const send = useRoomStore((s) => s.send)
+  const open = useDialogStore((s) => s.open)
+  const queuePanelOpen = useUiStore((s) => s.queuePanelOpen)
+  const toggleQueuePanel = useUiStore((s) => s.toggleQueuePanel)
 
   if (!room) return null
 
@@ -58,14 +63,23 @@ export function TransportControls() {
         <Button
           size="icon-lg"
           variant="ghost"
-          aria-label="Autoplay next"
-          aria-pressed={room.autoplay}
-          title={room.autoplay ? 'Autoplay next on' : 'Autoplay next off'}
-          disabled={room.playlist.length === 0 || !canControl}
-          onClick={() => send({ type: 'playback:settings', autoplay: !room.autoplay })}
-          className={room.autoplay ? 'text-primary' : 'text-muted-foreground'}
+          aria-label="Open queue"
+          title="Open queue"
+          className="lg:hidden"
+          onClick={() => open('queue')}
         >
-          <ListVideo className="size-5" />
+          <ListMusic className="size-5" />
+        </Button>
+        <Button
+          size="icon-lg"
+          variant="ghost"
+          aria-label={queuePanelOpen ? 'Hide queue' : 'Show queue'}
+          aria-pressed={queuePanelOpen}
+          title={queuePanelOpen ? 'Hide queue' : 'Show queue'}
+          className={`hidden lg:inline-flex ${queuePanelOpen ? 'text-primary' : 'text-muted-foreground'}`}
+          onClick={toggleQueuePanel}
+        >
+          <ListMusic className="size-5" />
         </Button>
       </div>
 

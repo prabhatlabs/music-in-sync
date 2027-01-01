@@ -7,9 +7,11 @@ export function SyncController() {
   const playback = useRoomStore((s) => s.room?.playback)
   const clockOffset = useRoomStore((s) => s.clockOffset)
   const forceSyncNonce = useRoomStore((s) => s.forceSyncNonce)
+  const manualForceSyncNonce = useRoomStore((s) => s.manualForceSyncNonce)
   const unlocked = usePlayerStore((s) => s.unlocked)
   const sync = usePlayerStore((s) => s.sync)
   const lastForcedNonceRef = useRef(0)
+  const lastManualNonceRef = useRef(0)
 
   useEffect(() => {
     if (!playback) return
@@ -27,6 +29,11 @@ export function SyncController() {
     // (it reported gross drift): force re-application of the anchor once.
     const force = forceSyncNonce !== lastForcedNonceRef.current
     if (force) lastForcedNonceRef.current = forceSyncNonce
+    // A bumped manual nonce means the user clicked force sync in the header:
+    // same forced re-application, plus permission to bypass the seek settle
+    // window at a lower drift threshold (this tab only, never the room).
+    const manual = manualForceSyncNonce !== lastManualNonceRef.current
+    if (manual) lastManualNonceRef.current = manualForceSyncNonce
     sync({
       songId: playback.songId,
       videoId: playback.videoId,
@@ -34,9 +41,10 @@ export function SyncController() {
       position: expectedPosition(playback, Date.now() + clockOffset),
       anchorKey,
       anchorServerTime: playback.anchorServerTime,
-      force,
+      force: force || manual,
+      manual,
     })
-  }, [playback, clockOffset, forceSyncNonce, unlocked, sync])
+  }, [playback, clockOffset, forceSyncNonce, manualForceSyncNonce, unlocked, sync])
 
   useEffect(() => {
     const timer = setInterval(() => {
