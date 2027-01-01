@@ -8,7 +8,7 @@ export type ThemeName = 'light' | 'dark'
 export interface ThemePalette {
   /** Tinted background used for vignettes and edge shading. */
   base: string
-  /** The exact dominant colors, used as-is in both themes. */
+  /** Theme-adapted dominant colors for ambience and audio-mode glow. */
   stops: [string, string, string]
   /** Gradient positions proportional to each color's dominance share. */
   stopPositions: [string, string, string]
@@ -73,19 +73,27 @@ const FALLBACK_DOMINANT: [string, string, string] = [
 
 const FALLBACK_DARK: ThemePalette = {
   base: 'var(--card)',
-  stops: FALLBACK_DOMINANT,
+  stops: [
+    'color-mix(in srgb, var(--card) 72%, var(--foreground) 28%)',
+    'color-mix(in srgb, var(--card) 58%, var(--foreground) 42%)',
+    'color-mix(in srgb, var(--card) 44%, var(--foreground) 56%)',
+  ],
   stopPositions: ['17%', '50%', '83%'],
   shares: [0.34, 0.33, 0.33],
-  glow: 'var(--card)',
+  glow: 'color-mix(in srgb, var(--card) 58%, var(--foreground) 42%)',
   foreground: 'hsl(350, 30%, 94%)',
 }
 
 const FALLBACK_LIGHT: ThemePalette = {
   base: 'var(--card)',
-  stops: FALLBACK_DOMINANT,
+  stops: [
+    'color-mix(in srgb, var(--card) 78%, var(--foreground) 22%)',
+    'color-mix(in srgb, var(--card) 64%, var(--foreground) 36%)',
+    'color-mix(in srgb, var(--card) 50%, var(--foreground) 50%)',
+  ],
   stopPositions: ['17%', '50%', '83%'],
   shares: [0.34, 0.33, 0.33],
-  glow: 'var(--card)',
+  glow: 'color-mix(in srgb, var(--card) 64%, var(--foreground) 36%)',
   foreground: 'hsl(350, 45%, 22%)',
 }
 
@@ -365,15 +373,33 @@ async function sampleColors(imageUrl: string): Promise<{ colors: Hsl[]; weights:
   return { colors: expanded, weights }
 }
 
+function themeStop(color: Hsl, mode: ThemeName): string {
+  const neutral = color.s < 0.12
+  if (mode === 'dark') {
+    // Lift near-black artwork and pull near-white highlights down so the
+    // halo stays visible on a dark page without turning neon.
+    return cssHsl(
+      color.h,
+      neutral ? color.s : clamp(color.s * 1.08, 0.28, 0.92),
+      clamp(color.l, 0.34, 0.58),
+    )
+  }
+  // Soften and lift the same hues so the halo reads as a wash on a light
+  // page instead of a muddy stain from the raw artwork colors.
+  return cssHsl(
+    color.h,
+    neutral ? color.s : clamp(color.s * 0.7, 0.16, 0.68),
+    clamp(Math.max(color.l, 0.62), 0.62, 0.8),
+  )
+}
+
 function buildPalette(dominant: Hsl[], weights: number[], mode: ThemeName): ThemePalette {
   const colors = expandColors(dominant)
   const primary = colors[0]
   const primaryNeutral = primary.s < 0.12
 
-  // The exact dominant colors, identical in both themes. Only the vignette
-  // base and text foreground adapt to the active theme.
-  const stops = colors.map((color) => cssHsl(color.h, color.s, color.l)) as ThemePalette['stops']
-  const glow = cssHsl(primary.h, primary.s, primary.l)
+  const stops = colors.map((color) => themeStop(color, mode)) as ThemePalette['stops']
+  const glow = themeStop(primary, mode)
 
   // Position each stop at the center of its dominance share so a color that
   // covers 65% of the artwork occupies 65% of the gradient, not a third.

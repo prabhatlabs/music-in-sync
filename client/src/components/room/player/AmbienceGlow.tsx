@@ -67,7 +67,7 @@ function AmbientThumbnail({ urls }: { urls: string[] }) {
 export function AmbienceGlow({ palette, thumbnails, variant, playing, opacity }: AmbienceGlowProps) {
   const urls = glowThumbnailUrls(thumbnails)
   const stops = palette.stops
-    .map((stop) => `color-mix(in srgb, ${stop} 100%, transparent)`)
+    .map((stop) => `color-mix(in srgb, ${stop} 88%, ${palette.base})`)
     .join(', ')
 
   return (

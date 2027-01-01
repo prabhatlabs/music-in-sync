@@ -66,6 +66,7 @@ export function VideoSection() {
   const audioOnly = usePlayerStore((s) => s.audioOnly)
 
   const currentSong = room?.playlist.find((s) => s.id === room.playback.songId) ?? null
+  // Light and dark each get their own ambience palette from the same artwork.
   const palette = useImagePalette(currentSong?.thumbnail)
 
   const stageRef = useRef<HTMLDivElement>(null)

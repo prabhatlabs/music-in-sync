@@ -273,9 +273,9 @@ export function SyncedLyrics({
               aria-current={active ? 'true' : undefined}
               onClick={() => seekToLine(line.timeMs)}
               className={cn(
-                'lyric-line relative block w-fit max-w-full rounded-md px-0 break-keep py-1.5 text-base leading-7 outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50',
+                'lyric-line relative block w-fit max-w-full rounded-md break-keep px-2 py-1 text-base leading-7 outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50',
                 start ? 'lyric-line-start text-left' : 'text-center',
-                active ? 'font-semibold text-xl md:2xl lg:text-3xl' : '',
+                active ? 'text-xl md:2xl lg:text-3xl' : 'md:lg lg:text-xl',
               )}
               style={{
                 opacity: motion.opacity,

@@ -14,9 +14,9 @@ interface AudioGradientBackgroundProps {
  */
 export function AudioGradientBackground({ palette, className }: AudioGradientBackgroundProps) {
   const style = {
-    '--audio-stop-1': palette.stops[0],
-    '--audio-stop-2': palette.stops[1],
-    '--audio-stop-3': palette.stops[2],
+    '--audio-stop-1': `color-mix(in srgb, ${palette.stops[0]} 88%, ${palette.base})`,
+    '--audio-stop-2': `color-mix(in srgb, ${palette.stops[1]} 88%, ${palette.base})`,
+    '--audio-stop-3': `color-mix(in srgb, ${palette.stops[2]} 88%, ${palette.base})`,
     '--audio-stop-pos-1': palette.stopPositions[0],
     '--audio-stop-pos-2': palette.stopPositions[1],
     '--audio-stop-pos-3': palette.stopPositions[2],
