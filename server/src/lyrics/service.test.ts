@@ -3,10 +3,12 @@ import type { LyricsResult } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './errors'
 import {
   LyricsService,
+  type JioSaavnClientLike,
   type LrclibClientLike,
   type PlainLyricsClientLike,
   type YouTubeLyricsClientLike,
 } from './service'
+import type { JioSaavnLyricsResult } from './jiosaavn'
 import type { LrclibRecord, LyricsLookup, TrackCandidate } from './types'
 import type { YouTubeLyricsResult } from './youtube'
 
@@ -66,6 +68,19 @@ function fakeOvh(
   }
 }
 
+function fakeJioSaavn(
+  handler: (candidate: TrackCandidate) => Promise<JioSaavnLyricsResult | null>,
+): JioSaavnClientLike & { calls: TrackCandidate[] } {
+  const calls: TrackCandidate[] = []
+  return {
+    calls,
+    async getLyrics(candidate) {
+      calls.push(candidate)
+      return handler(candidate)
+    },
+  }
+}
+
 function fakeYouTube(
   handler: (videoId: string) => Promise<YouTubeLyricsResult | null>,
 ): YouTubeLyricsClientLike & { calls: string[] } {
@@ -88,7 +103,7 @@ describe('LyricsService', () => {
   test('returns a synced /api/get hit without searching or calling fallback', async () => {
     const lrclib = fakeLrclib({ get: async () => record() })
     const ovh = fakeOvh('Ovh lyrics')
-    const service = new LyricsService({ youtube: null, lrclib, ovh, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh, requestGapMs: 0 })
 
     const result = await service.lookup(query)
 
@@ -116,7 +131,7 @@ describe('LyricsService', () => {
       ],
     })
     const ovh = fakeOvh()
-    const service = new LyricsService({ youtube: null, lrclib, ovh, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh, requestGapMs: 0 })
 
     const result = await service.lookup(query)
 
@@ -136,7 +151,7 @@ describe('LyricsService', () => {
       get: async () => record({ plainLyrics: 'Get plain', syncedLyrics: null }),
       search: async () => [record({ id: 2, syncedLyrics: '[00:01.00]Search synced' })],
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     const result = await service.lookup(query)
 
@@ -154,7 +169,7 @@ describe('LyricsService', () => {
       get: async () => record({ syncedLyrics: null }),
       search: async () => [record({ id: 2, syncedLyrics: null, plainLyrics: 'Other plain' })],
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     const result = await service.lookup(query)
 
@@ -171,7 +186,7 @@ describe('LyricsService', () => {
   test('uses Lyrics.ovh only when LRCLIB finds no lyrics', async () => {
     const lrclib = fakeLrclib()
     const ovh = fakeOvh('Ovh plain lyrics')
-    const service = new LyricsService({ youtube: null, lrclib, ovh, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh, requestGapMs: 0 })
 
     const result = await service.lookup(query)
 
@@ -191,7 +206,7 @@ describe('LyricsService', () => {
   test('returns not-found when both providers miss', async () => {
     const lrclib = fakeLrclib()
     const ovh = fakeOvh(null)
-    const service = new LyricsService({ youtube: null, lrclib, ovh, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh, requestGapMs: 0 })
 
     expect(await service.lookup(query)).toEqual({ status: 'not-found' })
   })
@@ -201,7 +216,7 @@ describe('LyricsService', () => {
       get: async () =>
         record({ instrumental: true, plainLyrics: null, syncedLyrics: null }),
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     expect(await service.lookup(query)).toEqual({
       status: 'instrumental',
@@ -219,7 +234,7 @@ describe('LyricsService', () => {
           resolveGet = resolve
         }),
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     const first = service.lookup(query)
     const second = service.lookup({ ...query, title: '  Blinding   Lights ' })
@@ -239,6 +254,7 @@ describe('LyricsService', () => {
     let now = 1000
     const lrclib = fakeLrclib({ get: async () => null })
     const service = new LyricsService({ youtube: null,
+      jiosaavn: null,
       lrclib,
       ovh: null,
       now: () => now,
@@ -263,6 +279,7 @@ describe('LyricsService', () => {
     const sleeps: number[] = []
     const lrclib = fakeLrclib()
     const service = new LyricsService({ youtube: null,
+      jiosaavn: null,
       lrclib,
       ovh: null,
       now: () => now,
@@ -297,6 +314,7 @@ describe('LyricsService', () => {
       },
     })
     const service = new LyricsService({ youtube: null,
+      jiosaavn: null,
       lrclib,
       ovh: null,
       now: () => now,
@@ -344,7 +362,7 @@ describe('LyricsService', () => {
         throw new LyricsUpstreamError('boom')
       },
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     const result = await service.lookup({
       title: 'The Weeknd - Blinding Lights',
@@ -366,7 +384,7 @@ describe('LyricsService', () => {
         throw new LyricsUpstreamError('LRCLIB down', { status: 500 })
       },
     })
-    const service = new LyricsService({ youtube: null, lrclib, ovh: null, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh: null, requestGapMs: 0 })
 
     await expect(service.lookup(query)).rejects.toBeInstanceOf(LyricsUpstreamError)
   })
@@ -377,7 +395,7 @@ describe('LyricsService', () => {
       search: async () => [],
     })
     const ovh = fakeOvh('Fallback')
-    const service = new LyricsService({ youtube: null, lrclib, ovh, requestGapMs: 0 })
+    const service = new LyricsService({ youtube: null, jiosaavn: null, lrclib, ovh, requestGapMs: 0 })
 
     const result: LyricsResult = await service.lookup(query)
     expect(result).toMatchObject({ source: 'lyrics.ovh', kind: 'plain' })
@@ -393,6 +411,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh: null,
       requestGapMs: 0,
     })
@@ -418,6 +437,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh: null,
       requestGapMs: 0,
     })
@@ -451,6 +471,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh: null,
       requestGapMs: 0,
     })
@@ -475,6 +496,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh,
       requestGapMs: 0,
     })
@@ -500,6 +522,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh,
       requestGapMs: 0,
     })
@@ -524,6 +547,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh,
       requestGapMs: 0,
     })
@@ -550,6 +574,7 @@ describe('LyricsService', () => {
       const withPlain = new LyricsService({
         lrclib,
         youtube,
+        jiosaavn: null,
         ovh: null,
         requestGapMs: 0,
       })
@@ -562,6 +587,7 @@ describe('LyricsService', () => {
       const noMatch = new LyricsService({
         lrclib: fakeLrclib(),
         youtube,
+        jiosaavn: null,
         ovh: fakeOvh('Ovh fallback'),
         requestGapMs: 0,
       })
@@ -583,6 +609,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib: fakeLrclib(),
       youtube,
+      jiosaavn: null,
       ovh: fakeOvh('Ovh plain'),
       requestGapMs: 0,
     })
@@ -606,6 +633,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib,
       youtube,
+      jiosaavn: null,
       ovh: null,
       requestGapMs: 0,
     })
@@ -629,6 +657,7 @@ describe('LyricsService', () => {
     const service = new LyricsService({
       lrclib: fakeLrclib(),
       youtube,
+      jiosaavn: null,
       ovh: null,
       requestGapMs: 0,
     })
@@ -648,5 +677,292 @@ describe('LyricsService', () => {
       plainLyrics: 'Second video plain',
     })
     expect(youtube.calls).toEqual(['dQw4w9WgXcQ', '9bZkp7q19f0'])
+  })
+
+  test('does not call JioSaavn when LRCLIB returns synced or plain lyrics', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: 'JioSaavn plain',
+    }))
+
+    const syncedService = new LyricsService({
+      lrclib: fakeLrclib({ get: async () => record() }),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+    expect(await syncedService.lookup(query)).toMatchObject({
+      source: 'lrclib',
+      kind: 'synced',
+    })
+
+    const plainService = new LyricsService({
+      lrclib: fakeLrclib({
+        get: async () => record({ syncedLyrics: null, plainLyrics: 'LRCLIB plain' }),
+        search: async () => [],
+      }),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+    expect(await plainService.lookup(query)).toMatchObject({
+      source: 'lrclib',
+      kind: 'plain',
+      plainLyrics: 'LRCLIB plain',
+    })
+    expect(jiosaavn.calls).toEqual([])
+  })
+
+  test('prefers YouTube synced lyrics over JioSaavn plain lyrics', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: 'JioSaavn plain',
+    }))
+    const service = new LyricsService({
+      lrclib: fakeLrclib(),
+      youtube: fakeYouTube(async () => ({
+        syncedLines: [{ timeMs: 1000, text: 'YouTube synced' }],
+        plainLyrics: 'YouTube synced',
+      })),
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(videoQuery)).toMatchObject({
+      source: 'youtube',
+      kind: 'synced',
+    })
+    expect(jiosaavn.calls).toEqual([])
+  })
+
+  test('uses JioSaavn plain lyrics when LRCLIB misses, before YouTube plain and Lyrics.ovh', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: 'JioSaavn plain',
+    }))
+    const ovh = fakeOvh('Ovh plain')
+    const service = new LyricsService({
+      lrclib: fakeLrclib(),
+      youtube: fakeYouTube(async () => ({
+        syncedLines: null,
+        plainLyrics: 'YouTube plain',
+      })),
+      jiosaavn,
+      ovh,
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(videoQuery)).toEqual({
+      status: 'found',
+      kind: 'plain',
+      source: 'jiosaavn',
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: 'JioSaavn plain',
+    })
+    expect(jiosaavn.calls).toEqual([{ title: 'Blinding Lights', artist: 'The Weeknd' }])
+    expect(ovh.calls).toEqual([])
+  })
+
+  test('tries JioSaavn with each track candidate until one matches', async () => {
+    const jiosaavn = fakeJioSaavn(async (candidate) =>
+      candidate.title === 'Blinding Lights'
+        ? null
+        : {
+            trackName: candidate.title,
+            artistName: candidate.artist,
+            plainLyrics: 'Second candidate plain',
+          },
+    )
+    const service = new LyricsService({
+      lrclib: fakeLrclib(),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+
+    const result = await service.lookup({
+      title: 'The Weeknd - Blinding Lights',
+      artist: 'The Weeknd',
+      duration: 200,
+    })
+
+    expect(result).toMatchObject({
+      source: 'jiosaavn',
+      kind: 'plain',
+      plainLyrics: 'Second candidate plain',
+    })
+    expect(jiosaavn.calls).toEqual([
+      { title: 'Blinding Lights', artist: 'The Weeknd' },
+      { title: 'The Weeknd - Blinding Lights', artist: 'The Weeknd' },
+    ])
+  })
+
+  test('falls through to YouTube plain when JioSaavn misses or fails', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const missing = new LyricsService({
+        lrclib: fakeLrclib(),
+        youtube: fakeYouTube(async () => ({
+          syncedLines: null,
+          plainLyrics: 'YouTube plain',
+        })),
+        jiosaavn: fakeJioSaavn(async () => null),
+        ovh: fakeOvh('Ovh plain'),
+        requestGapMs: 0,
+      })
+      expect(await missing.lookup(videoQuery)).toMatchObject({
+        source: 'youtube',
+        kind: 'plain',
+        plainLyrics: 'YouTube plain',
+      })
+
+      const failing = new LyricsService({
+        lrclib: fakeLrclib(),
+        youtube: fakeYouTube(async () => ({
+          syncedLines: null,
+          plainLyrics: 'YouTube plain',
+        })),
+        jiosaavn: fakeJioSaavn(async () => {
+          throw new Error('JioSaavn down')
+        }),
+        ovh: fakeOvh('Ovh plain'),
+        requestGapMs: 0,
+      })
+      expect(await failing.lookup(videoQuery)).toMatchObject({
+        source: 'youtube',
+        kind: 'plain',
+        plainLyrics: 'YouTube plain',
+      })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  test('does not call JioSaavn for LRCLIB instrumental tracks', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: 'Should not be used',
+    }))
+    const service = new LyricsService({
+      lrclib: fakeLrclib({
+        get: async () =>
+          record({ instrumental: true, plainLyrics: null, syncedLyrics: null }),
+      }),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(videoQuery)).toMatchObject({
+      status: 'instrumental',
+      source: 'lrclib',
+    })
+    expect(jiosaavn.calls).toEqual([])
+  })
+
+  const devanagariPlain = 'प्यार मोहब्बत ज़िंदगी'
+  const latinPlain = 'Roman plain lyrics with several words'
+  const devanagariLrclib = () =>
+    fakeLrclib({
+      get: async () => record({ syncedLyrics: null, plainLyrics: devanagariPlain }),
+      search: async () => [],
+    })
+
+  test('prefers Latin JioSaavn plain lyrics over non-Latin LRCLIB plain lyrics', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: latinPlain,
+    }))
+    const service = new LyricsService({
+      lrclib: devanagariLrclib(),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(query)).toMatchObject({
+      source: 'jiosaavn',
+      kind: 'plain',
+      plainLyrics: latinPlain,
+    })
+    expect(jiosaavn.calls).toHaveLength(1)
+  })
+
+  test('prefers Latin YouTube plain lyrics over non-Latin LRCLIB plain lyrics', async () => {
+    const ovh = fakeOvh('Ovh plain')
+    const service = new LyricsService({
+      lrclib: devanagariLrclib(),
+      youtube: fakeYouTube(async () => ({ syncedLines: null, plainLyrics: latinPlain })),
+      jiosaavn: fakeJioSaavn(async () => null),
+      ovh,
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(videoQuery)).toMatchObject({
+      source: 'youtube',
+      kind: 'plain',
+      plainLyrics: latinPlain,
+    })
+    expect(ovh.calls).toEqual([])
+  })
+
+  test('keeps non-Latin LRCLIB plain lyrics when no Latin plain lyrics exist', async () => {
+    const service = new LyricsService({
+      lrclib: devanagariLrclib(),
+      youtube: fakeYouTube(async () => ({
+        syncedLines: null,
+        plainLyrics: 'दूसरी पंक्ति यहाँ है',
+      })),
+      jiosaavn: fakeJioSaavn(async () => ({
+        trackName: 'Blinding Lights',
+        artistName: 'The Weeknd',
+        plainLyrics: 'तीसरी पंक्ति यहाँ है',
+      })),
+      ovh: fakeOvh('चौथी पंक्ति यहाँ है'),
+      requestGapMs: 0,
+    })
+
+    expect(await service.lookup(videoQuery)).toMatchObject({
+      source: 'lrclib',
+      kind: 'plain',
+      plainLyrics: devanagariPlain,
+    })
+  })
+
+  test('still prefers synced lyrics in any script over Latin plain lyrics', async () => {
+    const jiosaavn = fakeJioSaavn(async () => ({
+      trackName: 'Blinding Lights',
+      artistName: 'The Weeknd',
+      plainLyrics: latinPlain,
+    }))
+    const service = new LyricsService({
+      lrclib: fakeLrclib({
+        get: async () =>
+          record({
+            syncedLyrics: '[00:01.00]प्यार मोहब्बत ज़िंदगी',
+            plainLyrics: devanagariPlain,
+          }),
+      }),
+      youtube: null,
+      jiosaavn,
+      ovh: null,
+      requestGapMs: 0,
+    })
+
+    const result = await service.lookup(query)
+    expect(result).toMatchObject({ source: 'lrclib', kind: 'synced' })
+    expect(jiosaavn.calls).toEqual([])
   })
 })

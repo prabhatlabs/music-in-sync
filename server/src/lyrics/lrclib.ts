@@ -75,9 +75,18 @@ export class LrclibClient {
   }
 
   async search(params: TrackCandidate): Promise<LrclibRecord[]> {
+    const records = await this.searchOnce(params.title, params.artist)
+    // A primary artist guess taken from a messy YouTube title (e.g. an
+    // actor segment) can filter out every record; retry title-only and
+    // let the caller's matching (which sees all artist hints) filter.
+    if (records.length > 0 || !params.artist.trim()) return records
+    return this.searchOnce(params.title, '')
+  }
+
+  private async searchOnce(title: string, artist: string): Promise<LrclibRecord[]> {
     const url = new URL('/api/search', this.baseUrl)
-    url.searchParams.set('track_name', params.title)
-    url.searchParams.set('artist_name', params.artist)
+    url.searchParams.set('track_name', title)
+    url.searchParams.set('artist_name', artist)
 
     const data = await this.request(url)
     if (data === null) return []

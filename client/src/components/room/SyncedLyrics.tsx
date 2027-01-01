@@ -1,11 +1,11 @@
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   expectedPosition,
   type LyricLine,
   type PlaybackState,
 } from '@music-in-sync/shared'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 interface SyncedLyricsProps {
   lines: LyricLine[]
@@ -104,15 +104,12 @@ export function SyncedLyrics({
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex min-h-7 items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">Click a line to seek everyone</p>
+    <div className="space-y-2 relative">
         {autoScrollPaused && (
-          <Button size="xs" variant="secondary" onClick={jumpToCurrent}>
+          <Button className={'absolute top-2 right-2'} size="xs" variant="secondary" onClick={jumpToCurrent}>
             Jump to current
           </Button>
         )}
-      </div>
       <div
         ref={containerRef}
         role="region"

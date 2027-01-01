@@ -3,7 +3,6 @@ import { Check, Headphones, Link2, LogOut, Music2, Radio, Video } from 'lucide-r
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/layout/mode-toggle'
 import { useDialog } from '@/hooks/useDialog'
@@ -18,7 +17,6 @@ export function AppHeader() {
 
   const room = useRoomStore((s) => s.room)
   const roomCode = useRoomStore((s) => s.roomCode)
-  const status = useRoomStore((s) => s.status)
   const closeRoom = useRoomStore((s) => s.closeRoom)
 
   const audioOnly = usePlayerStore((s) => s.audioOnly)
@@ -64,17 +62,16 @@ export function AppHeader() {
         <nav className="flex flex-wrap items-center gap-2">
           {showRoomActions && (
             <>
-              <button
+              <Button
                 type="button"
+                variant='outline'
                 onClick={() => open('members')}
                 aria-label="Show room members"
-                className="inline-flex"
+                className="bg-green-300 dark:bg-green-700"
               >
-                <Badge variant={status === 'connected' ? 'success' : 'destructive'} className="gap-1.5 cursor-pointer">
-                  <Radio className="size-3" />
-                  {room!.members.length || '-'}
-                </Badge>
-              </button>
+                <Radio />
+                {room!.members.length || '-'}/{room.maxMembers || "-"}
+              </Button>
 
               <Button variant="outline" size="default" onClick={() => void copyInvite()}>
                 {copied ? <Check className="size-4" /> : <Link2 className="size-4" />}

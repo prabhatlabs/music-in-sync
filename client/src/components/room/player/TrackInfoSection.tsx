@@ -53,7 +53,7 @@ export function TrackInfoSection() {
               : 'Search or paste a link to queue the first track.'}
           </p>
         </div>
-        <Badge variant={inSync ? 'secondary' : 'outline'} className="shrink-0">
+        <Badge variant={inSync ? 'success' : 'secondary'} className="shrink-0">
           {inSync ? 'In sync' : `Correcting ${drift.toFixed(1)}s`}
           {rtt > 0 ? ` · ${rtt}ms` : ''}
         </Badge>

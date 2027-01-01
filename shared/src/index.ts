@@ -152,7 +152,7 @@ export interface LyricLine {
   text: string
 }
 
-export type LyricsSource = 'lrclib' | 'youtube' | 'lyrics.ovh'
+export type LyricsSource = 'lrclib' | 'jiosaavn' | 'youtube' | 'lyrics.ovh'
 
 export type LyricsResult =
   | {

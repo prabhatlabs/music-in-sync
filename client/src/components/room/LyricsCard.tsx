@@ -11,6 +11,7 @@ import { SyncedLyrics } from './SyncedLyrics'
 
 function sourceName(source: LyricsSource): string {
   if (source === 'lrclib') return 'LRCLIB'
+  if (source === 'jiosaavn') return 'JioSaavn'
   if (source === 'youtube') return 'YouTube Music'
   return 'Lyrics.ovh'
 }
@@ -58,7 +59,7 @@ export default function LyricsCard() {
   const source = result && result.status !== 'not-found' ? result.source : null
 
   return (
-    <Card className="p-4 gap-3">
+    <Card className="p-4 relative">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-heading text-lg font-semibold">Lyrics</h2>
@@ -69,17 +70,17 @@ export default function LyricsCard() {
           )}
         </div>
         {result?.status === 'found' && result.kind === 'synced' && (
-          <Badge variant="secondary" className="shrink-0">
+          <Badge variant="outline" className="shrink-0">
             Synced
           </Badge>
         )}
         {result?.status === 'found' && result.kind === 'plain' && (
-          <Badge variant="outline" className="shrink-0">
+          <Badge variant="secondary" className="shrink-0">
             Not synced
           </Badge>
         )}
         {result?.status === 'instrumental' && (
-          <Badge variant="outline" className="shrink-0">
+          <Badge variant="secondary" className="shrink-0">
             Instrumental
           </Badge>
         )}
@@ -138,12 +139,13 @@ export default function LyricsCard() {
       )}
 
       {source && (
-        <p className="text-right text-xs text-muted-foreground">
+        <p className="text-right text-[11px] text-muted-foreground/40 absolute bottom-px right-4">
           Lyrics from {sourceName(source)}
         </p>
       )}
+
       {result?.status === 'not-found' && (
-        <p className="text-right text-xs text-muted-foreground">Looked up via LRCLIB</p>
+        <p className="text-right text-[11px] text-muted-foreground/40 absolute bottom-px left-4">Searched LRCLIB, JioSaavn, YouTube Music &amp; Lyrics.ovh</p>
       )}
     </Card>
   )

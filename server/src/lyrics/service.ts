@@ -1,10 +1,12 @@
 import type { LyricsResult } from '@music-in-sync/shared'
 import { LYRICS } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './errors'
+import { JioSaavnClient, type JioSaavnLyricsResult } from './jiosaavn'
 import { LrclibClient } from './lrclib'
 import { LyricsOvhClient } from './lyricsOvh'
 import {
   buildTrackCandidates,
+  isLatinLyrics,
   selectBestRecords,
   type SelectedPlain,
   type SelectedSynced,
@@ -25,6 +27,13 @@ export interface YouTubeLyricsClientLike {
   getLyrics(videoId: string): Promise<YouTubeLyricsResult | null>
 }
 
+export interface JioSaavnClientLike {
+  getLyrics(
+    candidate: TrackCandidate,
+    duration: number,
+  ): Promise<JioSaavnLyricsResult | null>
+}
+
 export interface LyricsServiceLike {
   lookup(query: LyricsLookup): Promise<LyricsResult>
 }
@@ -33,6 +42,8 @@ export interface LyricsServiceOptions {
   lrclib?: LrclibClientLike
   /** Set to null to disable the YouTube Music fallback (useful in tests). */
   youtube?: YouTubeLyricsClientLike | null
+  /** Set to null to disable the JioSaavn fallback (useful in tests). */
+  jiosaavn?: JioSaavnClientLike | null
   /** Set to null to disable the plain-text fallback (useful in tests). */
   ovh?: PlainLyricsClientLike | null
   now?: () => number
@@ -72,6 +83,10 @@ function plainResult(selection: SelectedPlain): LyricsResult {
   }
 }
 
+function plainLyricsOf(result: LyricsResult | null): string | null {
+  return result?.status === 'found' && result.kind === 'plain' ? result.plainLyrics : null
+}
+
 function instrumentalResult(record: LrclibRecord): LyricsResult {
   return {
     status: 'instrumental',
@@ -90,15 +105,19 @@ function cacheKey(query: LyricsLookup): string {
 }
 
 /**
- * Resolves lyrics preferring LRCLIB synced lyrics, then YouTube Music (timed
- * or plain) for the exact video, then LRCLIB plain lyrics, then YouTube Music
- * plain lyrics, and finally the optional Lyrics.ovh plain fallback. Short-term
- * caching, single-flight lookups, serialized LRCLIB requests, and shared
- * cooldowns honor Retry-After; YouTube failures are a soft miss.
+ * Resolves lyrics preferring synced lyrics first (LRCLIB, then YouTube
+ * Music timed lyrics for the exact video, in any script), then Latin-script
+ * (English characters) plain lyrics in provider order LRCLIB → JioSaavn →
+ * YouTube Music → Lyrics.ovh, then any remaining plain lyrics in the same
+ * provider order. An LRCLIB instrumental verdict stops the lookup.
+ * Short-term caching, single-flight lookups, serialized LRCLIB requests,
+ * and shared cooldowns honor Retry-After; YouTube and JioSaavn failures
+ * are soft misses.
  */
 export class LyricsService implements LyricsServiceLike {
   private readonly lrclib: LrclibClientLike
   private readonly youtube: YouTubeLyricsClientLike | null
+  private readonly jiosaavn: JioSaavnClientLike | null
   private readonly ovh: PlainLyricsClientLike | null
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
@@ -117,6 +136,7 @@ export class LyricsService implements LyricsServiceLike {
   constructor(options: LyricsServiceOptions = {}) {
     this.lrclib = options.lrclib ?? new LrclibClient()
     this.youtube = options.youtube === undefined ? new YouTubeLyricsClient() : options.youtube
+    this.jiosaavn = options.jiosaavn === undefined ? new JioSaavnClient() : options.jiosaavn
     this.ovh = options.ovh === undefined ? new LyricsOvhClient() : options.ovh
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
@@ -249,15 +269,56 @@ export class LyricsService implements LyricsServiceLike {
     }
 
     if (youtubeSynced) return youtubeSynced
-    if (plainFallback) return plainFallback
-    if (instrumentalFallback) return instrumentalFallback
-    if (youtubePlain) return youtubePlain
 
+    // An LRCLIB instrumental verdict stops the lookup (keeping any LRCLIB
+    // plain fallback already found, as before); no other providers run.
+    if (instrumentalFallback) return plainFallback ?? instrumentalFallback
+
+    // Latin-script plain lyrics are the second priority after synced ones.
+    // An LRCLIB plain result in Latin script already satisfies that tier,
+    // so the remaining providers are only consulted when it is missing or
+    // in another script (e.g. Devanagari), which they may beat.
+    if (plainFallback && isLatinLyrics(plainLyricsOf(plainFallback))) {
+      return plainFallback
+    }
+
+    // JioSaavn is a plain-only fallback whose failures never break the
+    // remaining providers.
+    let jiosaavnPlain: LyricsResult | null = null
+    if (this.jiosaavn) {
+      for (const candidate of candidates) {
+        let jioSaavn: JioSaavnLyricsResult | null
+        try {
+          jioSaavn = await this.jiosaavn.getLyrics(candidate, query.duration)
+        } catch (error) {
+          console.warn(
+            '[lyrics] JioSaavn fallback failed:',
+            error instanceof Error ? error.message : error,
+          )
+          break
+        }
+        if (jioSaavn?.plainLyrics) {
+          jiosaavnPlain = {
+            status: 'found',
+            kind: 'plain',
+            source: 'jiosaavn',
+            trackName: jioSaavn.trackName,
+            artistName: jioSaavn.artistName,
+            plainLyrics: jioSaavn.plainLyrics,
+          }
+          break
+        }
+      }
+    }
+    if (jiosaavnPlain && isLatinLyrics(plainLyricsOf(jiosaavnPlain))) return jiosaavnPlain
+    if (youtubePlain && isLatinLyrics(plainLyricsOf(youtubePlain))) return youtubePlain
+
+    let ovhPlain: LyricsResult | null = null
     if (primary && this.ovh) {
       try {
         const plainLyrics = await this.ovh.getPlain(primary.artist, primary.title)
         if (plainLyrics) {
-          return {
+          ovhPlain = {
             status: 'found',
             kind: 'plain',
             source: 'lyrics.ovh',
@@ -273,8 +334,10 @@ export class LyricsService implements LyricsServiceLike {
         )
       }
     }
+    if (ovhPlain && isLatinLyrics(plainLyricsOf(ovhPlain))) return ovhPlain
 
-    return { status: 'not-found' }
+    // No Latin-script plain lyrics: fall back in provider order.
+    return plainFallback ?? jiosaavnPlain ?? youtubePlain ?? ovhPlain ?? { status: 'not-found' }
   }
 
   /**

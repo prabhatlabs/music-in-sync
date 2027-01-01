@@ -131,6 +131,7 @@ export const LYRICS = {
   maxCacheEntries: 500,
   retryJitterRatio: 0.3,
   lrclibTimeoutMs: 8_000,
+  jioSaavnTimeoutMs: 8_000,
   youtubeTimeoutMs: 7_000,
   ovhTimeoutMs: 7_000,
 } as const

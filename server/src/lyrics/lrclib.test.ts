@@ -82,6 +82,31 @@ describe('LrclibClient', () => {
     expect(results[0]?.id).toBe(42)
   })
 
+  test('retries search title-only when the artist guess returns nothing', async () => {
+    const calls: string[] = []
+    const client = new LrclibClient({
+      fetch: (async (input: string | URL | Request) => {
+        const url = String(input)
+        calls.push(url)
+        const artist = new URL(url).searchParams.get('artist_name')
+        return new Response(JSON.stringify(artist ? [] : [record]), {
+          headers: { 'content-type': 'application/json' },
+        })
+      }) as unknown as typeof fetch,
+    })
+
+    const results = await client.search({
+      title: 'Deewani Mastani',
+      artist: 'Deepika Padukone, Shreya Ghosh',
+    })
+
+    expect(results).toHaveLength(1)
+    expect(results[0]?.id).toBe(42)
+    expect(calls).toHaveLength(2)
+    expect(new URL(calls[1]!).searchParams.get('track_name')).toBe('Deewani Mastani')
+    expect(new URL(calls[1]!).searchParams.get('artist_name')).toBe('')
+  })
+
   test('maps 429 to retryable upstream error and defaults 503 delay', async () => {
     const limited = new LrclibClient({
       fetch: (async () =>
