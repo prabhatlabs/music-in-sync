@@ -23,6 +23,15 @@ Optional: copy `.env.example` to `.env` to point the server at Redis. Without it
 
 Other scripts: `bun run typecheck`, `bun run build`.
 
+## Production
+
+```bash
+bun run build:prod   # build the client -> server/public, then bundle the server -> server/dist
+bun run start:prod
+```
+
+The server then hosts the built client itself at http://localhost:3000 (same origin as `/api` and `/ws`, including deep links like `/room/ABC123`); no separate static host or Vite dev server is needed. If `server/public` has no client build, the server runs API-only. `bun run start:prod` runs the bundled `server/dist/index.js`, so run `build:prod` (or the server `build`) after code changes before restarting.
+
 ## How sync works
 
 - Rooms are keyed by a 6-character code. Empty rooms are cleaned up after 60 seconds. A per-tab `clientId` in `sessionStorage` identifies peers; the creator is host and host status transfers if they leave.

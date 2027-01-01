@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "bun run --parallel --filter '*' dev",
     "build": "bun run --sequential --filter '*' build",
+    "build:prod": "bun scripts/build-prod.ts",
+    "start:prod": "bun run --filter @music-in-sync/server start",
     "typecheck": "bun run --sequential --filter '*' typecheck"
   }
 }

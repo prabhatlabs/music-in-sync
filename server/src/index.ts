@@ -1,13 +1,14 @@
 import { websocket } from '@hono/bun'
 import { SYNC } from '@music-in-sync/shared'
-import { createApp } from './app'
+import { createApp, resolveClientDir } from './app'
 import { getPort } from './config/env'
 import { createServerDeps } from './container'
 import { RoomManager } from './features/rooms/index'
 
 const deps = await createServerDeps()
 const rooms = new RoomManager(deps.roomStore)
-const app = createApp(rooms, deps.roomStore.kind, deps.lyricsService)
+const clientDir = resolveClientDir()
+const app = createApp(rooms, deps.roomStore.kind, deps.lyricsService, { clientDir })
 
 setInterval(() => {
   void rooms.tick()
@@ -20,5 +21,5 @@ const server = Bun.serve({
   websocket,
 })
 console.log(
-  `[server] music-in-sync listening on http://localhost:${server.port} (store: ${deps.roomStore.kind})`,
+  `[server] music-in-sync listening on http://localhost:${server.port} (store: ${deps.roomStore.kind}, client: ${clientDir ?? 'none (API only)'})`,
 )
