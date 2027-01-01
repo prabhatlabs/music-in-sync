@@ -1,16 +1,23 @@
-import { PLAYER, type Song } from '@music-in-sync/shared'
-import { useEffect } from 'react'
 import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { CoverImage } from '@/components/player/CoverImage'
+import { Slider } from '@/components/ui/slider'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { formatTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
-import { Badge } from '@/components/ui/badge'
-import { formatTime } from '@/lib/format'
-import { Slider } from '@/components/ui/slider'
+import { type Song } from '@music-in-sync/shared'
 import { Music2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 const UPCOMING_WINDOW_S = 80
 const UPCOMING_SLOT_S = 20
+const TRACK_SWAP_MS = 520
+
+interface TrackFace {
+  song: Song | null
+  upcoming: boolean
+}
 
 function nextQueueSong(
   playlist: Song[],
@@ -30,9 +37,59 @@ function shouldShowUpcoming(remainingS: number): boolean {
   return Math.ceil(remainingS / UPCOMING_SLOT_S) % 2 === 0
 }
 
+function faceKey(face: TrackFace): string {
+  return `${face.upcoming ? 'up' : 'now'}:${face.song?.id ?? 'none'}`
+}
+
+function songSubtitle(song: Song | null): string {
+  if (!song) return 'Search or paste a link to queue the first track.'
+  return `${song.artist}${song.addedBy ? ` · added by ${song.addedBy}` : ''}`
+}
+
+function TrackCover({ song }: { song: Song | null }) {
+  if (song && song.thumbnail.length > 0) {
+    return (
+      <CoverImage
+        thumbnails={song.thumbnail}
+        size="lg"
+        alt=""
+        className="size-14 shrink-0 rounded-lg object-cover shadow-sm md:size-20 lg:size-24"
+      />
+    )
+  }
+
+  return (
+    <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted md:size-20 lg:size-24">
+      <Music2 className="size-4 text-muted-foreground" />
+    </div>
+  )
+}
+
+function TrackIdentity({ face }: { face: TrackFace }) {
+  const { song, upcoming } = face
+
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <TrackCover song={song} />
+      <div className="min-w-0">
+        <LandingEyebrow>
+          {upcoming ? 'Up next' : song ? 'Now playing' : 'Room player'}
+        </LandingEyebrow>
+        <h2
+          className="truncate font-heading text-lg font-semibold tracking-tight md:text-xl"
+          title={song?.title}
+        >
+          {song?.title ?? 'Nothing playing'}
+        </h2>
+        <p className="min-h-5 truncate text-sm text-muted-foreground">{songSubtitle(song)}</p>
+      </div>
+    </div>
+  )
+}
+
 export function TrackInfoSection() {
   const room = useRoomStore((s) => s.room)
-  const rtt = useRoomStore((s) => s.rtt)
+  const reduceMotion = usePrefersReducedMotion()
 
   useEffect(() => {
     const release = () => {
@@ -55,57 +112,80 @@ export function TrackInfoSection() {
   const updateScrub = usePlayerStore((s) => s.updateScrub)
   const commitScrub = usePlayerStore((s) => s.commitScrub)
   const duration = usePlayerStore((s) => s.duration)
-  const drift = usePlayerStore((s) => s.drift)
+
+  const currentSong = room?.playlist.find((s) => s.id === room.playback.songId) ?? null
+  const displayTime = isScrubbing ? scrubTime : currentTime
+  const remainingS = duration > 0 ? duration - displayTime : 0
+  const upcomingSong = room
+    ? nextQueueSong(room.playlist, room.playback.songId, room.loopQueue)
+    : null
+  const showUpcoming = Boolean(upcomingSong && shouldShowUpcoming(remainingS))
+  const face: TrackFace = {
+    song: showUpcoming && upcomingSong ? upcomingSong : currentSong,
+    upcoming: showUpcoming,
+  }
+  const key = faceKey(face)
+
+  const [seenKey, setSeenKey] = useState(key)
+  const [prevFace, setPrevFace] = useState(face)
+  const [outgoing, setOutgoing] = useState<TrackFace | null>(null)
+  const [incoming, setIncoming] = useState<TrackFace | null>(null)
+  const [forward, setForward] = useState(true)
+
+  if (key !== seenKey) {
+    setSeenKey(key)
+    setPrevFace(face)
+    setForward(face.upcoming || prevFace.upcoming === face.upcoming)
+    if (reduceMotion) {
+      setOutgoing(null)
+      setIncoming(null)
+    } else {
+      setOutgoing(prevFace)
+      setIncoming(face)
+    }
+  }
+
+  useEffect(() => {
+    if (!outgoing) return
+    const timer = window.setTimeout(() => {
+      setOutgoing(null)
+      setIncoming(null)
+    }, TRACK_SWAP_MS)
+    return () => window.clearTimeout(timer)
+  }, [outgoing])
 
   if (!room) return null
 
   const { playback } = room
-  const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
-  const inSync = drift < PLAYER.displayDriftThresholdS
-  const displayTime = isScrubbing ? scrubTime : currentTime
-  const remainingS = duration > 0 ? duration - displayTime : 0
-  const upcomingSong = nextQueueSong(room.playlist, playback.songId, room.loopQueue)
-  const showUpcoming = Boolean(upcomingSong && shouldShowUpcoming(remainingS))
+  const leaving = key !== seenKey ? prevFace : outgoing
+  const shown = key !== seenKey ? face : (incoming ?? face)
+  const swapping = leaving != null
+  const swapForward = key !== seenKey ? face.upcoming || prevFace.upcoming === face.upcoming : forward
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {currentSong && currentSong.thumbnail.length > 0 ? (
-            <CoverImage
-              thumbnails={currentSong.thumbnail}
-              size="sm"
-              alt=""
-              className="size-12 shrink-0 rounded-xl object-cover shadow-sm"
-            />
-          ) : (
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted">
-              <Music2 className="size-4 text-muted-foreground" />
+      <div>
+        <div className="track-swap-stage relative min-w-0 flex-1">
+          {leaving && (
+            <div
+              aria-hidden="true"
+              className={cn(
+                'track-swap-layer pointer-events-none absolute inset-0',
+                swapForward ? 'track-swap-out-left' : 'track-swap-out-right',
+              )}
+            >
+              <TrackIdentity face={leaving} />
             </div>
           )}
-          <div className="min-w-0">
-            <LandingEyebrow>
-              {showUpcoming ? 'Up next' : currentSong ? 'Now playing' : 'Room player'}
-            </LandingEyebrow>
-            <h2
-              className="mt-1 truncate font-heading text-lg font-semibold tracking-tight md:text-xl"
-              title={showUpcoming ? upcomingSong?.title : currentSong?.title}
-            >
-              {showUpcoming ? upcomingSong?.title : (currentSong?.title ?? 'Nothing playing')}
-            </h2>
-            <p className="min-h-5 truncate text-sm text-muted-foreground">
-              {showUpcoming
-                ? null
-                : currentSong
-                  ? `${currentSong.artist}${currentSong.addedBy ? ` · added by ${currentSong.addedBy}` : ''}`
-                  : 'Search or paste a link to queue the first track.'}
-            </p>
+          <div
+            className={cn(
+              'track-swap-layer',
+              swapping && (swapForward ? 'track-swap-in-right' : 'track-swap-in-left'),
+            )}
+          >
+            <TrackIdentity face={shown} />
           </div>
         </div>
-        <Badge variant={inSync ? 'success' : 'secondary'} className="shrink-0">
-          {inSync ? 'In sync' : `Correcting ${drift.toFixed(1)}s`}
-          {rtt > 0 ? ` · ${rtt}ms` : ''}
-        </Badge>
       </div>
 
       <Slider

@@ -16,6 +16,7 @@ function sourceName(source: LyricsSource): string {
 export default function LyricsCard() {
   const room = useRoomStore((s) => s.room)
   const playerDuration = usePlayerStore((s) => s.duration)
+  const audioOnly = usePlayerStore((s) => s.audioOnly)
 
   const currentSong =
     room?.playlist.find((song) => song.id === room.playback.songId) ?? null
@@ -30,7 +31,7 @@ export default function LyricsCard() {
           <h2 className="font-heading text-lg font-semibold tracking-tight">Lyrics</h2>
           {result && result.status === 'found' && (
             <p className="truncate text-xs text-muted-foreground">
-              {result.trackName} · {result.artistName}
+              { source ? `Source: ${sourceName(source)} ·` : "" } {result.trackName} · {result.artistName}
             </p>
           )}
         </div>
@@ -51,14 +52,9 @@ export default function LyricsCard() {
         )}
       </div>
 
-      <div className="relative">
+      {!audioOnly && (
         <LyricsContent align="center" variant="card" />
-        {source && (
-          <p className="absolute right-2 bottom-1 text-right text-[10px] text-muted-foreground/50 md:text-xs">
-            Lyrics from {sourceName(source)}
-          </p>
-        )}
-      </div>
+      )}
     </Card>
   )
 }

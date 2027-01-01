@@ -22,7 +22,7 @@ interface AudioOnlyViewProps {
 }
 
 function audioStageHeight(): number {
-  return Math.round(window.innerHeight * 0.62)
+  return Math.round(window.innerHeight * 0.56)
 }
 
 function AudioOnlyView({ song, canControl, shown }: AudioOnlyViewProps) {
@@ -49,7 +49,7 @@ function AudioOnlyView({ song, canControl, shown }: AudioOnlyViewProps) {
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-hidden rounded-xl ">
-            <LyricsContent align="start" variant="stage" />
+            <LyricsContent align="center" variant="stage" />
           </div>
         )}
       </div>
@@ -136,16 +136,14 @@ export function VideoSection() {
       ref={stageRef}
       className={cn(
         'relative isolate w-full rounded-t-2xl transition-[height] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-        stageHeight == null && (audioOnly ? 'h-[62svh]' : 'aspect-video'),
+        stageHeight == null && (audioOnly ? 'h-[56svh]' : 'aspect-video'),
       )}
       style={stageHeight != null ? { height: stageHeight } : undefined}
     >
       {ambientOpacity > 0 && (
         <AmbienceGlow
-          key={`${audioOnly ? 'audio' : 'video'}-${currentSong?.id ?? 'none'}`}
+          key={currentSong?.id ?? 'none'}
           palette={palette}
-          thumbnails={currentSong?.thumbnail}
-          variant={audioOnly ? 'audio' : 'video'}
           playing={ambientPlaying}
           opacity={ambientOpacity}
         />

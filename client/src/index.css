@@ -307,16 +307,6 @@
    multi-stop falloff — no hard rectangle against the page background.
    --ambient-spill must match the -inset-* distances in AmbienceGlow.
    Only transform/opacity animate — animating the blur filter would jank. */
-@keyframes ambient-breathe {
-  0%,
-  100% {
-    transform: scale(1.03);
-  }
-  50% {
-    transform: scale(1.09);
-  }
-}
-
 @keyframes ambient-fade-in {
   from {
     opacity: 0;
@@ -326,19 +316,113 @@
   }
 }
 
-.ambient-spill {
-  --ambient-spill: 40px;
+@keyframes ambient-aurora-1 {
+  0%,
+  100% {
+    transform: translate3d(-16%, -12%, 0) rotate(-14deg) scale(1.02);
+  }
+  35% {
+    transform: translate3d(22%, 10%, 0) rotate(12deg) scale(1.28);
+  }
+  70% {
+    transform: translate3d(8%, -22%, 0) rotate(-6deg) scale(1.12);
+  }
 }
 
-@media (min-width: 640px) {
+@keyframes ambient-aurora-2 {
+  0%,
+  100% {
+    transform: translate3d(18%, 10%, 0) rotate(10deg) scale(1.16);
+  }
+  40% {
+    transform: translate3d(-24%, 6%, 0) rotate(-14deg) scale(0.94);
+  }
+  75% {
+    transform: translate3d(-8%, -20%, 0) rotate(8deg) scale(1.26);
+  }
+}
+
+@keyframes ambient-aurora-3 {
+  0%,
+  100% {
+    transform: translate3d(-10%, 16%, 0) rotate(6deg) scale(1.1);
+  }
+  30% {
+    transform: translate3d(18%, -16%, 0) rotate(-12deg) scale(1.24);
+  }
+  65% {
+    transform: translate3d(-22%, -4%, 0) rotate(16deg) scale(0.98);
+  }
+}
+
+.ambient-aurora {
+  isolation: isolate;
+}
+
+.ambient-aurora-wash {
+  filter: blur(48px);
+  opacity: 0.7;
+}
+
+.ambient-aurora-band {
+  position: absolute;
+  width: 108%;
+  height: 108%;
+  filter: blur(64px);
+  opacity: 0.78;
+  mix-blend-mode: multiply;
+  will-change: transform;
+  animation-duration: 14s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+}
+
+.dark .ambient-aurora-band {
+  mix-blend-mode: screen;
+  opacity: 0.88;
+}
+
+.ambient-aurora[data-playing='true'] .ambient-aurora-band {
+  animation-play-state: running;
+}
+
+.ambient-aurora-1 {
+  top: -28%;
+  left: -24%;
+  animation-name: ambient-aurora-1;
+  animation-duration: 11s;
+}
+
+.ambient-aurora-2 {
+  top: -4%;
+  right: -30%;
+  animation-name: ambient-aurora-2;
+  animation-duration: 15s;
+  animation-delay: -5s;
+}
+
+.ambient-aurora-3 {
+  bottom: -28%;
+  left: 2%;
+  animation-name: ambient-aurora-3;
+  animation-duration: 18s;
+  animation-delay: -9s;
+}
+
+.ambient-spill {
+  --ambient-spill: 80px;
+}
+
+@media (min-width: 768px) {
   .ambient-spill {
-    --ambient-spill: 80px;
+    --ambient-spill: 112px;
   }
 }
 
 @media (min-width: 1024px) {
   .ambient-spill {
-    --ambient-spill: 96px;
+    --ambient-spill: 144px;
   }
 }
 
@@ -346,23 +430,31 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
-    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.08) calc(var(--ambient-spill) * 0.18),
+    rgb(0 0 0 / 0.22) calc(var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.46) calc(var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.74) calc(var(--ambient-spill) * 0.78),
     black var(--ambient-spill),
     black calc(100% - var(--ambient-spill)),
-    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
-    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.74) calc(100% - var(--ambient-spill) * 0.78),
+    rgb(0 0 0 / 0.46) calc(100% - var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.22) calc(100% - var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.08) calc(100% - var(--ambient-spill) * 0.18),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
-    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.08) calc(var(--ambient-spill) * 0.18),
+    rgb(0 0 0 / 0.22) calc(var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.46) calc(var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.74) calc(var(--ambient-spill) * 0.78),
     black var(--ambient-spill),
     black calc(100% - var(--ambient-spill)),
-    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
-    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.74) calc(100% - var(--ambient-spill) * 0.78),
+    rgb(0 0 0 / 0.46) calc(100% - var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.22) calc(100% - var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.08) calc(100% - var(--ambient-spill) * 0.18),
     transparent 100%
   );
 }
@@ -371,25 +463,44 @@
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0,
-    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
-    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.08) calc(var(--ambient-spill) * 0.18),
+    rgb(0 0 0 / 0.22) calc(var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.46) calc(var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.74) calc(var(--ambient-spill) * 0.78),
     black var(--ambient-spill),
     black calc(100% - var(--ambient-spill)),
-    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
-    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.74) calc(100% - var(--ambient-spill) * 0.78),
+    rgb(0 0 0 / 0.46) calc(100% - var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.22) calc(100% - var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.08) calc(100% - var(--ambient-spill) * 0.18),
     transparent 100%
   );
   mask-image: linear-gradient(
     to right,
     transparent 0,
-    rgb(0 0 0 / 0.25) calc(var(--ambient-spill) * 0.38),
-    rgb(0 0 0 / 0.65) calc(var(--ambient-spill) * 0.72),
+    rgb(0 0 0 / 0.08) calc(var(--ambient-spill) * 0.18),
+    rgb(0 0 0 / 0.22) calc(var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.46) calc(var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.74) calc(var(--ambient-spill) * 0.78),
     black var(--ambient-spill),
     black calc(100% - var(--ambient-spill)),
-    rgb(0 0 0 / 0.65) calc(100% - var(--ambient-spill) * 0.72),
-    rgb(0 0 0 / 0.25) calc(100% - var(--ambient-spill) * 0.38),
+    rgb(0 0 0 / 0.74) calc(100% - var(--ambient-spill) * 0.78),
+    rgb(0 0 0 / 0.46) calc(100% - var(--ambient-spill) * 0.56),
+    rgb(0 0 0 / 0.22) calc(100% - var(--ambient-spill) * 0.36),
+    rgb(0 0 0 / 0.08) calc(100% - var(--ambient-spill) * 0.18),
     transparent 100%
   );
+}
+
+/* Lets the first and last lyric lines travel into the center band.
+   Percentage padding is width-based, so this uses the scroller frame's
+   block size instead. */
+.lyrics-scroll-frame {
+  container-type: size;
+}
+
+.lyrics-scroll-pad {
+  padding-block: calc(50cqh - 2rem);
 }
 
 /* Vertical fade for the synced lyrics stage. Lines dissolve at the top and
@@ -420,9 +531,95 @@
   );
 }
 
+/* Now-playing ↔ up-next swap in TrackInfoSection. Incoming art/title
+   slides in from the side, unblurring as it fades; the outgoing layer
+   leaves the opposite way. */
+.track-swap-stage {
+  overflow: hidden;
+  padding: 2px;
+  margin: -2px;
+}
+
+.track-swap-layer {
+  will-change: transform, opacity, filter;
+}
+
+@keyframes track-swap-in-right {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translate3d(1.5rem, 0, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes track-swap-out-left {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translate3d(-1.5rem, 0, 0);
+  }
+}
+
+@keyframes track-swap-in-left {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translate3d(-1.5rem, 0, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes track-swap-out-right {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    filter: blur(14px);
+    transform: translate3d(1.5rem, 0, 0);
+  }
+}
+
+.track-swap-in-right {
+  animation: track-swap-in-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.track-swap-out-left {
+  animation: track-swap-out-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.track-swap-in-left {
+  animation: track-swap-in-left 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.track-swap-out-right {
+  animation: track-swap-out-right 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .audio-gradient-base,
-  .audio-liquid {
+  .audio-liquid,
+  .ambient-aurora-band,
+  .track-swap-in-right,
+  .track-swap-out-left,
+  .track-swap-in-left,
+  .track-swap-out-right {
     animation: none;
   }
 }

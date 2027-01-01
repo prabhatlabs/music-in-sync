@@ -5,13 +5,19 @@ import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 import { Loader2, Music2, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { SyncedLyrics, type LyricsAlign } from './SyncedLyrics'
+import { LyricsScroller } from './LyricsScroller'
+import {
+  splitPlainLyrics,
+  toSyncedScrollerLines,
+  type LyricsAlign,
+  type LyricsVariant,
+} from './lyricsStyles'
 
-export type { LyricsAlign }
+export type { LyricsAlign, LyricsVariant }
 
 interface LyricsContentProps {
   align?: LyricsAlign
-  variant?: 'card' | 'stage'
+  variant?: LyricsVariant
 }
 
 function RetryButton({
@@ -57,13 +63,14 @@ export function LyricsContent({
     playerDuration,
   )
 
-  const showingSynced = result?.status === 'found' && result.kind === 'synced'
+  const showingLyrics = result?.status === 'found'
   const start = align === 'start'
   const stage = variant === 'stage'
   const paraClassName = cn(
     'flex flex-col gap-2 text-sm text-muted-foreground',
     start ? 'items-start justify-center text-left' : 'items-center justify-center text-center',
   )
+  const canSeek = Boolean(room && (room.controlMode === 'all' || room.hostId === clientId))
 
   return (
     <div
@@ -71,7 +78,7 @@ export function LyricsContent({
         'relative w-full',
         stage ? 'h-full' : 'h-90 rounded-xl bg-muted',
         start ? 'text-left' : 'text-center',
-        showingSynced
+        showingLyrics
           ? 'overflow-hidden p-0'
           : cn(
               'flex p-2 lg:p-4',
@@ -108,32 +115,16 @@ export function LyricsContent({
         <p className={paraClassName}>This track is instrumental — no lyrics to show.</p>
       ) : result.kind === 'synced' ? (
         room ? (
-          <SyncedLyrics
-            lines={result.syncedLines}
+          <LyricsScroller
+            lines={toSyncedScrollerLines(result.syncedLines)}
             playback={room.playback}
             clockOffset={clockOffset}
             align={align}
-            onSeek={
-              room.controlMode === 'all' || room.hostId === clientId ? seekTo : () => {}
-            }
+            onSeek={canSeek ? seekTo : () => {}}
           />
         ) : null
       ) : (
-        <div
-          className={cn(
-            'w-full overflow-y-auto scrollbar-none',
-            stage ? 'lyrics-mask-y h-full px-1 py-10' : 'max-h-80',
-          )}
-        >
-          <p
-            className={cn(
-              'w-full whitespace-pre-line text-sm leading-6 text-foreground/90',
-              start ? 'text-left' : 'text-center',
-            )}
-          >
-            {result.plainLyrics}
-          </p>
-        </div>
+        <LyricsScroller lines={splitPlainLyrics(result.plainLyrics)} align={align} />
       )}
     </div>
   )

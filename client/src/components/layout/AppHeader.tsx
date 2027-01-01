@@ -89,7 +89,7 @@ export function AppHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/80 backdrop-blur-md">
+    <header className="sticky top-0 z-100 border-b border-foreground/10 bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2.5 md:px-5">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-3">
