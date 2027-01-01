@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { cn } from '@/lib/utils'
 import { usePlayerStore } from '@/stores/playerStore'
 import {
@@ -8,11 +9,14 @@ import {
 } from '@music-in-sync/shared'
 import { useEffect, useRef, useState } from 'react'
 
+export type LyricsAlign = 'center' | 'start'
+
 interface SyncedLyricsProps {
   lines: LyricLine[]
   playback: PlaybackState
   clockOffset: number
   onSeek: (positionSeconds: number) => void
+  align?: LyricsAlign
 }
 
 const MIN_LINE_DURATION_MS = 400
@@ -108,29 +112,14 @@ function centeredScrollTop(
   )
 }
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false,
-  )
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = () => setReduced(media.matches)
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [])
-
-  return reduced
-}
-
 export function SyncedLyrics({
   lines,
   playback,
   clockOffset,
   onSeek,
+  align = 'center',
 }: SyncedLyricsProps) {
+  const start = align === 'start'
   const containerRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([])
   const programmaticScrollUntilRef = useRef(0)
@@ -248,7 +237,10 @@ export function SyncedLyrics({
         onKeyDown={(event) => {
           if (isScrollKey(event.key)) pauseAutoScroll()
         }}
-        className="lyrics-mask-y lyrics-scroll flex h-full w-full flex-col items-center overflow-y-auto px-4 py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className={cn(
+          'lyrics-mask-y lyrics-scroll flex h-full w-full flex-col overflow-y-auto px-4 py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+          start ? 'items-start' : 'items-center',
+        )}
       >
         {lines.map((line, index) => {
           const active = index === activeIndex
@@ -281,8 +273,9 @@ export function SyncedLyrics({
               aria-current={active ? 'true' : undefined}
               onClick={() => seekToLine(line.timeMs)}
               className={cn(
-                'lyric-line relative block w-fit max-w-full rounded-md px-3 py-1.5 text-center text-base leading-7 outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50',
-                active ? 'font-semibold text-xl' : '',
+                'lyric-line relative block w-fit max-w-full rounded-md px-0 break-keep py-1.5 text-base leading-7 outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50',
+                start ? 'lyric-line-start text-left' : 'text-center',
+                active ? 'font-semibold text-xl md:2xl lg:text-3xl' : '',
               )}
               style={{
                 opacity: motion.opacity,
@@ -294,7 +287,7 @@ export function SyncedLyrics({
             >
               <span className="relative inline-block max-w-full whitespace-pre-wrap">
                 <span
-                  className={active ? 'text-foreground/55' : 'text-muted-foreground'}
+                  className={active ? 'text-foreground/75' : 'text-muted-foreground'}
                 >
                   {line.text}
                 </span>

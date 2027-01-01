@@ -1,54 +1,54 @@
-import { CoverImage } from '@/components/player/CoverImage'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
+import { LyricsContent } from '@/components/room/LyricsContent'
 import { AmbienceGlow } from '@/components/room/player/AmbienceGlow'
 import { Button } from '@/components/ui/button'
-import type { ThemePalette } from '@/lib/imageColors'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useImagePalette } from '@/lib/imageColors'
+import { cn } from '@/lib/utils'
 import { useDialogStore } from '@/stores/dialogStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 import type { Song } from '@music-in-sync/shared'
 import { isEmbedBlockedError } from '@music-in-sync/shared'
 import { ExternalLink, Music2, Play, Plus, SkipForward, Volume2 } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+
+const MODE_TRANSITION_MS = 520
 
 interface AudioOnlyViewProps {
   song: Song | null
-  palette: ThemePalette
   canControl: boolean
+  shown: boolean
 }
 
-function AudioOnlyView({ song, palette, canControl }: AudioOnlyViewProps) {
+function audioStageHeight(): number {
+  return Math.round(window.innerHeight * 0.62)
+}
+
+function AudioOnlyView({ song, canControl, shown }: AudioOnlyViewProps) {
   const open = useDialogStore((s) => s.open)
-  const hasCover = (song?.thumbnail.length ?? 0) > 0
 
   return (
-    <div className="relative z-10 flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-t-xl p-6 text-center">
-        {song && hasCover ? (
-          <div
-            className="rounded-xl absolute bottom-0 left-4 h-fit w-fit"
-            // style={{ boxShadow: `0 24px 60px -12px ${palette.glow}` }}
-          >
-            <CoverImage
-              thumbnails={song.thumbnail}
-              size="lg"
-              alt=""
-              className="size-20 md:size-28 lg:size-40 rounded-lg object-cover"
-            />
-          </div>
-        ) : (
-          <div className="flex size-20 md:size-28 lg:size-40 items-center justify-center rounded-xl bg-background/20 backdrop-blur-sm">
-            <Music2 className="size-12 text-foreground/50" />
-          </div>
-        )}
-
-        {!song && (
-          <div className='space-y-2'>
+    <div className="relative z-10 flex h-full w-full flex-col overflow-hidden rounded-t-xl">
+      <div
+        className="audio-lyrics-motion flex min-h-0 flex-1 flex-col px-2 py-3 md:px-3 md:py-4"
+        data-shown={shown ? 'true' : 'false'}
+      >
+        {!song ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
+            <Music2 className="size-10 opacity-40" />
+            <p className="text-sm">Add a song to start playing together</p>
             <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>
               <Plus />
               Add a song
             </Button>
           </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-hidden rounded-xl ">
+            <LyricsContent align="start" variant="stage" />
+          </div>
         )}
+      </div>
     </div>
   )
 }
@@ -58,6 +58,7 @@ export function VideoSection() {
   const room = useRoomStore((s) => s.room)
   const clientId = useRoomStore((s) => s.clientId)
   const send = useRoomStore((s) => s.send)
+  const reduceMotion = usePrefersReducedMotion()
 
   const unlocked = usePlayerStore((s) => s.unlocked)
   const unlock = usePlayerStore((s) => s.unlock)
@@ -66,6 +67,50 @@ export function VideoSection() {
 
   const currentSong = room?.playlist.find((s) => s.id === room.playback.songId) ?? null
   const palette = useImagePalette(currentSong?.thumbnail)
+
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [stageHeight, setStageHeight] = useState<number | null>(null)
+  const [audioMounted, setAudioMounted] = useState(audioOnly)
+  const [audioShown, setAudioShown] = useState(audioOnly)
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+
+    const update = () => {
+      const width = stage.clientWidth
+      setStageHeight(audioOnly ? audioStageHeight() : Math.round(width * (9 / 16)))
+    }
+
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(stage)
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [audioOnly])
+
+  useLayoutEffect(() => {
+    if (audioOnly) {
+      setAudioMounted(true)
+      if (reduceMotion) {
+        setAudioShown(true)
+        return
+      }
+      const frame = requestAnimationFrame(() => setAudioShown(true))
+      return () => cancelAnimationFrame(frame)
+    }
+
+    setAudioShown(false)
+    if (reduceMotion) {
+      setAudioMounted(false)
+      return
+    }
+    const timer = window.setTimeout(() => setAudioMounted(false), MODE_TRANSITION_MS)
+    return () => window.clearTimeout(timer)
+  }, [audioOnly, reduceMotion])
 
   if (!room) return null
 
@@ -82,7 +127,14 @@ export function VideoSection() {
   const ambientPlaying = playback.isPlaying && unlocked && !embedBlocked && !!currentSong
 
   return (
-    <div className="relative isolate aspect-video w-full">
+    <div
+      ref={stageRef}
+      className={cn(
+        'player-stage relative isolate w-full rounded-t-xl',
+        stageHeight == null && (audioOnly ? 'h-[62svh]' : 'aspect-video'),
+      )}
+      style={stageHeight != null ? { height: stageHeight } : undefined}
+    >
       {ambientOpacity > 0 && (
         <AmbienceGlow
           key={`${audioOnly ? 'audio' : 'video'}-${currentSong?.id ?? 'none'}`}
@@ -99,15 +151,16 @@ export function VideoSection() {
           className={
             audioOnly
               ? 'pointer-events-none fixed -left-[10000px] top-0 size-50 opacity-0'
-              : 'relative z-10 aspect-video w-full overflow-hidden rounded-t-xl'
+              : 'video-stage-layer relative z-10 h-full w-full overflow-hidden rounded-t-xl'
           }
+          data-shown={audioOnly ? undefined : 'true'}
           aria-hidden={audioOnly || undefined}
         >
           <VideoPlayer videoId={videoId} songId={playback.songId} />
         </div>
       ) : (
         !audioOnly && (
-          <div className="relative bg-linear-to-b from-60% from-secondary/40 z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-xl text-center text-muted-foreground">
+          <div className="video-stage-layer relative z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-xl bg-linear-to-b from-60% from-secondary/40 text-center text-muted-foreground">
             <Music2 className="size-10 opacity-40" />
             <p className="text-sm">Add a song to start playing together</p>
             <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>
@@ -118,8 +171,19 @@ export function VideoSection() {
         )
       )}
 
-      {audioOnly && (
-        <AudioOnlyView song={currentSong} palette={palette} canControl={canControl} />
+      {audioMounted && (
+        <div
+          className={cn(
+            'absolute inset-0 z-10',
+            !audioShown && 'pointer-events-none',
+          )}
+        >
+          <AudioOnlyView
+            song={currentSong}
+            canControl={canControl}
+            shown={audioShown}
+          />
+        </div>
       )}
 
       {videoId && !unlocked && (

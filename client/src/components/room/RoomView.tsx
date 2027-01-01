@@ -1,5 +1,7 @@
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
 import { Button } from '@/components/ui/button'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
 import { useDialogStore } from '@/stores/dialogStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -7,7 +9,9 @@ import { Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import PlayerCard from './PlayerCard'
 import LyricsCard from './LyricsCard'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+
+const MODE_TRANSITION_MS = 520
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
@@ -15,15 +19,39 @@ export function RoomView() {
   const status = useRoomStore((s) => s.status)
   const terminalError = useRoomStore((s) => s.terminalError)
   const closeRoom = useRoomStore((s) => s.closeRoom)
+  const audioOnly = usePlayerStore((s) => s.audioOnly)
+  const reduceMotion = usePrefersReducedMotion()
 
   const closeAll = useDialogStore((s) => s.closeAll)
   const queuePanelOpen = useUiStore((s) => s.queuePanelOpen)
   const navigate = useNavigate()
+  const [lyricsCardMounted, setLyricsCardMounted] = useState(!audioOnly)
+  const [lyricsCardOpen, setLyricsCardOpen] = useState(!audioOnly)
 
   useEffect(() => {
     if (terminalError ||!room || !roomCode)
     closeAll()
   }, [terminalError, room, roomCode])
+
+  useEffect(() => {
+    if (!audioOnly) {
+      setLyricsCardMounted(true)
+      if (reduceMotion) {
+        setLyricsCardOpen(true)
+        return
+      }
+      const frame = requestAnimationFrame(() => setLyricsCardOpen(true))
+      return () => cancelAnimationFrame(frame)
+    }
+
+    setLyricsCardOpen(false)
+    if (reduceMotion) {
+      setLyricsCardMounted(false)
+      return
+    }
+    const timer = window.setTimeout(() => setLyricsCardMounted(false), MODE_TRANSITION_MS)
+    return () => window.clearTimeout(timer)
+  }, [audioOnly, reduceMotion])
 
   if (terminalError) {
     return (
@@ -57,9 +85,18 @@ export function RoomView() {
           queuePanelOpen ? 'lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]' : ''
         }`}
       >
-        <div className="space-y-3 md:space-y-4">
+        <div className="flex flex-col">
           <PlayerCard />
-          <LyricsCard />
+          {lyricsCardMounted && (
+            <div
+              className="lyrics-card-slot mt-3 md:mt-4"
+              data-open={lyricsCardOpen ? 'true' : 'false'}
+            >
+              <div className="min-h-0 overflow-hidden">
+                <LyricsCard />
+              </div>
+            </div>
+          )}
         </div>
 
         {queuePanelOpen && (
