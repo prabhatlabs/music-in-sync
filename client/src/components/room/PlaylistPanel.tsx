@@ -32,7 +32,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   if (playlist.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center bg-secondary p-2 rounded-xl">
+      <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center bg-muted p-2 rounded-xl">
         <p className="text-sm text-muted-foreground">
           The queue is empty. Search or paste a YouTube Music link to start.
         </p>
@@ -46,7 +46,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   return (
     <ScrollArea className={scrollAreaClassName}>
-      <ol className="space-y-1 bg-secondary p-1 rounded-xl">
+      <ol className="space-y-1 bg-muted p-1 rounded-xl">
         {playlist.map((song, index) => {
           const isCurrent = song.id === currentSongId
           return (

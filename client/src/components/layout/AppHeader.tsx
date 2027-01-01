@@ -31,7 +31,7 @@ export function AppHeader() {
 
   const { open } = useDialog()
 
-  const isHost = room.hostId === clientId
+  const isHost = room?.hostId === clientId
 
   const [copied, setCopied] = useState(false)
   const [syncing, setSyncing] = useState(false)

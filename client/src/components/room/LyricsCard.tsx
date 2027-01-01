@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card'
 import { useLyrics } from '@/hooks/useLyrics'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
+import { cn } from '@/lib/utils'
 import type { LyricsSource } from '@music-in-sync/shared'
 import { Loader2, Music2, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -57,6 +58,7 @@ export default function LyricsCard() {
   )
 
   const source = result && result.status !== 'not-found' ? result.source : null
+  const showingSynced = result?.status === 'found' && result.kind === 'synced'
   const paraClassName = "text-sm text-muted-foreground flex flex-col items-center justify-center"
 
   return (
@@ -87,7 +89,14 @@ export default function LyricsCard() {
         )}
       </div>
 
-      <div className='relative h-90 w-full bg-secondary rounded-xl p-2 lg:p-4 flex items-center justify-center text-center'>
+      <div
+        className={cn(
+          'relative h-90 w-full rounded-xl bg-muted text-center',
+          showingSynced
+            ? 'overflow-hidden p-0'
+            : 'flex items-center justify-center p-2 lg:p-4',
+        )}
+      >
         {!currentSong ? (
           <p className={paraClassName}>
             <Music2 className="size-4" />

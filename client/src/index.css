@@ -401,12 +401,59 @@
   animation: ambient-fade-in 0.8s ease-out both;
 }
 
+/* Vertical fade for the synced lyrics stage. Lines dissolve at the top and
+   bottom of the scroller while the active line stays fully visible in the
+   center band. */
+.lyrics-mask-y {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgb(0 0 0 / 0.18) 8%,
+    rgb(0 0 0 / 0.55) 16%,
+    black 28%,
+    black 72%,
+    rgb(0 0 0 / 0.55) 84%,
+    rgb(0 0 0 / 0.18) 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgb(0 0 0 / 0.18) 8%,
+    rgb(0 0 0 / 0.55) 16%,
+    black 28%,
+    black 72%,
+    rgb(0 0 0 / 0.55) 84%,
+    rgb(0 0 0 / 0.18) 92%,
+    transparent 100%
+  );
+}
+
+.lyrics-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.lyrics-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.lyric-line {
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .audio-gradient-base,
   .audio-liquid,
   .ambient-breathe,
   .ambient-thumb-enter {
     animation: none;
+  }
+
+  .lyric-line {
+    transition: none;
+    will-change: auto;
   }
 }
 
