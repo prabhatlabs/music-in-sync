@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import postgres from 'postgres'
 import type { LyricsResult } from '@music-in-sync/shared'
-import { normalizeTitleKey } from '../../../../src/features/lyrics/domain/matching'
-import { PostgresLyricsStore } from '../../../../src/features/lyrics/store/postgres-lyrics.store'
-import { serializeLyricsResult } from '../../../../src/features/lyrics/store/lyrics.store'
+import { normalizeTitleKey } from '../../src/features/lyrics/domain/matching'
+import { PostgresLyricsStore } from '../../src/features/lyrics/store/postgres-lyrics.store'
+import { serializeLyricsResult } from '../../src/features/lyrics/store/lyrics.store'
+import { createPostgresClient } from '../../src/infra/db/client'
 
 // Integration test against a real Postgres/Neon database. Run the migration
 // first (bun run db:migrate), then set LYRICS_TEST_DATABASE_URL to enable.
@@ -25,7 +25,7 @@ describeIfUrl('PostgresLyricsStore (integration)', () => {
       syncedLines: [{ timeMs: 1000, text: 'Integration synced line' }],
       plainLyrics: 'Integration synced line',
     }
-    const sql = postgres(url as string, { max: 1, prepare: false })
+    const sql = createPostgresClient(url as string, { maxConnections: 1 })
     const store = new PostgresLyricsStore({ client: sql })
     try {
       await store.put(
