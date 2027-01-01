@@ -41,6 +41,7 @@ export function AppHeader() {
     if (syncTimer.current) clearTimeout(syncTimer.current)
   }, [])
 
+  const isHomeRoute = location.pathname === '/'
   const showRoomActions = isRoomRoute && !!room && !!roomCode
 
   // Manual force-sync is local to this tab; disable it where a snap cannot
@@ -103,6 +104,29 @@ export function AppHeader() {
         </div>
 
         <nav className="flex flex-wrap items-center gap-2">
+          {isHomeRoute && (
+            <>
+              <a
+                href="#how"
+                className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                How it works
+              </a>
+              <a
+                href="#features"
+                className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Features
+              </a>
+              <a
+                href="#start"
+                className="rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Start
+              </a>
+            </>
+          )}
+
           {showRoomActions && (
             <>
               <Button

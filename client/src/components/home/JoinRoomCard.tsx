@@ -20,7 +20,7 @@ export default function JoinRoomCard() {
   }
 
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader>
         <CardTitle>Join a room</CardTitle>
         <CardDescription>Enter the {ROOM.code.length}-character code you received.</CardDescription>

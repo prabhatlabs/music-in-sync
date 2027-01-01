@@ -1,15 +1,21 @@
-import CreateRoomCard from '@/components/home/CreateRoomCard'
+import HomeFeatures from '@/components/home/HomeFeatures'
+import HomeFooter from '@/components/home/HomeFooter'
 import HomeHero from '@/components/home/HomeHero'
-import JoinRoomCard from '@/components/home/JoinRoomCard'
-import NameCard from '@/components/home/NameCard'
+import HomePreview from '@/components/home/HomePreview'
+import HomeStart from '@/components/home/HomeStart'
+import HowItWorks from '@/components/home/HowItWorks'
 
 export function HomePage() {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-10">
-      <HomeHero />
-      <NameCard />
-      <CreateRoomCard />
-      <JoinRoomCard />
+    <main className="landing-page flex-1">
+      <section className="landing-hero">
+        <HomeHero />
+        <HomePreview />
+      </section>
+      <HowItWorks />
+      <HomeFeatures />
+      <HomeStart />
+      <HomeFooter />
     </main>
   )
 }

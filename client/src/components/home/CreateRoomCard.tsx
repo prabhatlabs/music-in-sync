@@ -25,7 +25,7 @@ export default function CreateRoomCard() {
   }
 
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader>
         <CardTitle>Start a room</CardTitle>
         <CardDescription>Share the code or link with friends to listen together.</CardDescription>
@@ -58,7 +58,7 @@ export default function CreateRoomCard() {
             <label className="text-sm font-medium" htmlFor="room-capacity">
               Allow all to control
             </label>
-            <p className="text-xs text-muted-foreground">{controlMode === "all" ? "Host only." : "All members in the room."}</p>
+            <p className="text-xs text-muted-foreground">{controlMode === "all" ? "All members in the room." : "Host only."}</p>
           </div>
           <Switch
             checked={controlMode === "all"}
