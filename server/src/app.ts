@@ -1,13 +1,12 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import type { StoreKind } from './data'
-import { createLyricsService, type LyricsServiceLike } from './lyrics/service'
-import type { RoomManager } from './rooms/RoomManager'
-import { createHealthRoutes } from './routes/health'
-import { createLyricsRoutes } from './routes/lyrics'
-import { createRoomRoutes } from './routes/rooms'
-import { createMediaRoutes } from './routes/media'
-import { registerWebSocket } from './ws/handler'
+import { createLyricsRoutes } from './features/lyrics/lyrics.routes'
+import { createLyricsService, type LyricsServiceLike } from './features/lyrics/lyrics.service'
+import { createMediaRoutes } from './features/media/media.routes'
+import { createRoomRoutes } from './features/rooms/rooms.routes'
+import { registerRoomsWebSocket } from './features/rooms/rooms.ws'
+import type { RoomManager, StoreKind } from './features/rooms/index'
+import { createHealthRoutes } from './health.routes'
 
 export function createApp(
   rooms: RoomManager,
@@ -20,6 +19,6 @@ export function createApp(
   app.route('/api', createRoomRoutes(rooms))
   app.route('/api', createMediaRoutes())
   app.route('/api', createLyricsRoutes(lyrics))
-  registerWebSocket(app, rooms)
+  registerRoomsWebSocket(app, rooms)
   return app
 }
