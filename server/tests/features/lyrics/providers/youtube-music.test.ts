@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { LyricsUpstreamError } from '../../../../src/features/lyrics/domain/errors'
+import { YouTubeLyricsClient } from '../../../../src/features/lyrics/providers/youtube-music'
 import {
   extractLyricsBrowseId,
   parsePlainLyricsBrowse,
   parseTimedLyricsBrowse,
-  YouTubeLyricsClient,
-} from '../../../../src/features/lyrics/providers/youtube-music'
+} from '../../../../src/features/lyrics/providers/youtube-music-parser'
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { LyricsResult, LyricsSource } from '@music-in-sync/shared'
 import { LYRICS } from '@music-in-sync/shared'
-import { normalizeArtistKey, normalizeTitleKey } from '../domain/matching'
+import { normalizeArtistKey, normalizeTitleKey } from '../domain/track-matching'
 import type { LyricsLookup, MatchedTrack, TrackCandidate } from '../domain/types'
 
 /** Version of the stored LyricsResult JSON shape. Bump on incompatible changes. */

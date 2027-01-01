@@ -17,103 +17,12 @@ import {
   expectedPosition,
 } from '@music-in-sync/shared'
 import type { RoomStore, StoredRoom } from './store/room.store'
+import { createRoom, generateRoomCode, stoppedPlayback, toStoredRoom } from './room-factory'
 import { defaultThumbnails, fetchMetadata } from '../media/index'
 import { clientMessageSchema } from './room.protocol'
-import type { SendFn, SocketSession } from './room.types'
+import type { Connection, Room, SendFn, SocketSession } from './room.types'
 
 export type { SendFn, SocketSession } from './room.types'
-
-interface Connection {
-  clientId: string
-  name: string
-  send: SendFn
-  close: () => void
-  /** Server-clock ms of this client's last sync report (0 = none). */
-  lastReportAt: number
-  /** Last measured drift (expected − reported) in seconds, or null. */
-  lastDrift: number | null
-  /** Server-clock ms of the last targeted correction sent (rate limit). */
-  lastCorrectAt: number
-}
-
-/** A seek issued while playing: the room stays paused at the target until
- *  every expected client reports it has converged there (or the barrier
- *  times out), then playback resumes for everyone at once. */
-interface PendingSeek {
-  /** Anchor time of the paused seek broadcast; clients echo it to ack. */
-  anchorServerTime: number
-  target: number
-  resumePlaying: boolean
-  createdAt: number
-  expected: Set<string>
-  arrived: Set<string>
-}
-
-/** Runtime room: the persisted room state plus this process's live sockets. */
-interface Room extends StoredRoom {
-  connections: Map<string, Connection>
-}
-
-function generateRoomCode(): string {
-  let code = ''
-  for (let i = 0; i < ROOM.code.length; i++) {
-    code +=
-      ROOM.code.characters[Math.floor(Math.random() * ROOM.code.characters.length)]
-  }
-  return code
-}
-
-function stoppedPlayback(updatedBy: string | null): PlaybackState {
-  return {
-    songId: null,
-    videoId: null,
-    isPlaying: false,
-    position: 0,
-    anchorServerTime: Date.now(),
-    updatedBy,
-  }
-}
-
-function createRoom(
-  code: string,
-  hostId: string,
-  maxMembers: number = ROOM_DEFAULTS.maxMembers,
-  controlMode: ControlMode = ROOM_DEFAULTS.controlMode,
-): Room {
-  return {
-    code,
-    hostId,
-    connections: new Map(),
-    playlist: [],
-    playback: stoppedPlayback(null),
-    autoplay: ROOM_DEFAULTS.autoplay,
-    loopQueue: ROOM_DEFAULTS.loopQueue,
-    maxMembers: clampMaxMembers(maxMembers),
-    controlMode: controlMode === 'host' ? 'host' : ROOM_DEFAULTS.controlMode,
-    pendingSeek: null,
-    wasPlayingBeforeEmpty: false,
-    emptySince: null,
-    updatedAt: Date.now(),
-  }
-}
-
-/** Only the persistent half of a room is handed to the store. */
-function toStoredRoom(room: Room): StoredRoom {
-  return {
-    code: room.code,
-    hostId: room.hostId,
-    playlist: room.playlist,
-    playback: room.playback,
-    autoplay: room.autoplay,
-    loopQueue: room.loopQueue,
-    maxMembers: room.maxMembers,
-    controlMode: room.controlMode,
-    pendingSeek: room.pendingSeek,
-    wasPlayingBeforeEmpty: room.wasPlayingBeforeEmpty,
-    emptySince: room.emptySince,
-    updatedAt: room.updatedAt,
-  }
-}
 
 export class RoomManager {
   private rooms = new Map<string, Room>()

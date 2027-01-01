@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { LyricsUpstreamError } from '../../../../src/features/lyrics/domain/errors'
+import { JioSaavnClient } from '../../../../src/features/lyrics/providers/jiosaavn'
 import {
   extractJioSaavnLyrics,
-  JioSaavnClient,
   jioSaavnLyricsUrl,
   parseJioSaavnSearchResults,
   selectJioSaavnHits,
   type JioSaavnHit,
-} from '../../../../src/features/lyrics/providers/jiosaavn'
+} from '../../../../src/features/lyrics/providers/jiosaavn-parser'
 import type { TrackCandidate } from '../../../../src/features/lyrics/domain/types'
 
 const candidate: TrackCandidate = { title: 'Meri Tarah Tum Bhi', artist: 'Alka Yagnik, Babul Supriyo' }

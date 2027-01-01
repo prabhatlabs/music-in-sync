@@ -1,7 +1,7 @@
 import type postgres from 'postgres'
 import type { LyricsResult } from '@music-in-sync/shared'
 import { LYRICS } from '@music-in-sync/shared'
-import { normalizeArtistKey, normalizeTitleKey } from '../domain/matching'
+import { normalizeArtistKey, normalizeTitleKey } from '../domain/track-matching'
 import {
   buildExpandedSearchKeys,
   buildMissSearchKeys,

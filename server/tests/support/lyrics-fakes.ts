@@ -6,7 +6,7 @@ import type {
 } from '../../src/features/lyrics/lyrics.service'
 import type { LrclibRecord, LyricsLookup, TrackCandidate } from '../../src/features/lyrics/domain/types'
 import type { JioSaavnLyricsResult } from '../../src/features/lyrics/providers/jiosaavn'
-import type { YouTubeLyricsResult } from '../../src/features/lyrics/providers/youtube-music'
+import type { YouTubeLyricsResult } from '../../src/features/lyrics/providers/youtube-music-parser'
 
 export function lrclibRecord(overrides: Partial<LrclibRecord> = {}): LrclibRecord {
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { LyricsResult } from '@music-in-sync/shared'
-import { normalizeTitleKey } from '../../src/features/lyrics/domain/matching'
+import { normalizeTitleKey } from '../../src/features/lyrics/domain/track-matching'
 import { PostgresLyricsStore } from '../../src/features/lyrics/store/postgres-lyrics.store'
 import { serializeLyricsResult } from '../../src/features/lyrics/store/lyrics.store'
 import { createPostgresClient } from '../../src/infra/db/client'

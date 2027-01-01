@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
+import { isLatinLyrics, latinLetterRatio } from '../../../../src/features/lyrics/domain/lyrics-text'
+import { selectBestRecords } from '../../../../src/features/lyrics/domain/record-selection'
 import {
   buildTrackCandidates,
   cleanArtist,
   cleanTitle,
-  compareTrack,
-  isLatinLyrics,
-  latinLetterRatio,
-  selectBestRecords,
-} from '../../../../src/features/lyrics/domain/matching'
+} from '../../../../src/features/lyrics/domain/track-candidates'
+import { compareTrack } from '../../../../src/features/lyrics/domain/track-matching'
 import { LYRICS } from '@music-in-sync/shared'
 import type { LrclibRecord } from '../../../../src/features/lyrics/domain/types'
 

@@ -11,8 +11,8 @@ technology (DB clients, Redis client, env config) lives in `infra/` and
 |---|---|
 | Add/change an HTTP endpoint | `src/features/<feature>/<feature>.routes.ts` (thin: validate → service → status mapping) |
 | Add a WebSocket message handler | `src/features/rooms/rooms.ws.ts` (transport) + `room-manager.ts` (logic) |
-| Call an external lyrics API | `src/features/lyrics/providers/` (one client per provider) |
-| Change lyrics matching/scoring | `src/features/lyrics/domain/matching.ts` |
+| Call an external lyrics API | `src/features/lyrics/providers/` (one client per provider; payload parsing in the adjacent `*-parser.ts`) |
+| Change lyrics matching/scoring | `src/features/lyrics/domain/` — `track-candidates.ts` (title cleaning), `track-matching.ts` (scoring), `record-selection.ts` (picking winners), `lyrics-text.ts` |
 | Add a DB table or query | `src/features/<feature>/store/` for the adapter; migration in `src/infra/db/migrations/` |
 | Get a Postgres/Redis connection | `src/infra/db/client.ts` / `src/infra/redis/client.ts` |
 | Read a new env var | `src/config/env.ts`, then wire it in `src/container.ts` |
@@ -32,7 +32,7 @@ src/
   config/env.ts       PORT, DB, Redis env parsing
   features/
     lyrics/           domain/ providers/ store/ lyrics.service.ts lyrics.routes.ts
-    rooms/            room-manager.ts room.protocol.ts store/ rooms.routes.ts rooms.ws.ts
+    rooms/            room-manager.ts room-factory.ts room.protocol.ts room.types.ts store/ rooms.routes.ts rooms.ws.ts
     media/            media.routes.ts image-proxy.ts youtube/
   infra/
     db/               Postgres client factory, migrate runner, migrations/

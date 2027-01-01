@@ -1,17 +1,18 @@
 import type { LyricsResult } from '@music-in-sync/shared'
 import { LYRICS } from '@music-in-sync/shared'
 import { LyricsUpstreamError } from './domain/errors'
+import { isLatinLyrics } from './domain/lyrics-text'
 import {
-  buildTrackCandidates,
-  isLatinLyrics,
   selectBestRecords,
   type SelectedPlain,
   type SelectedSynced,
-} from './domain/matching'
+} from './domain/record-selection'
+import { buildTrackCandidates } from './domain/track-candidates'
 import { JioSaavnClient, type JioSaavnLyricsResult } from './providers/jiosaavn'
 import { LrclibClient } from './providers/lrclib'
 import { LyricsOvhClient } from './providers/lyrics-ovh'
-import { YouTubeLyricsClient, type YouTubeLyricsResult } from './providers/youtube-music'
+import { YouTubeLyricsClient } from './providers/youtube-music'
+import type { YouTubeLyricsResult } from './providers/youtube-music-parser'
 import type { LyricsStoreLike } from './store/lyrics.store'
 import type { LrclibRecord, LyricsLookup, MatchedTrack, TrackCandidate } from './domain/types'
 
