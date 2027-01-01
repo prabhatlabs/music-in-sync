@@ -207,6 +207,7 @@ describe('JioSaavnClient.getLyrics', () => {
       trackName: 'Meri Tarah Tum Bhi',
       artistName: 'Alka Yagnik, Babul Supriyo',
       plainLyrics: 'First synthetic line\nSecond synthetic line',
+      duration: 298,
     })
     expect(urls).toHaveLength(2)
     const searchUrl = new URL(urls[0]!)

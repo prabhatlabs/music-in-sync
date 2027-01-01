@@ -5,6 +5,22 @@ export interface LyricsLookup {
   videoId?: string
 }
 
+/**
+ * The provider record/candidate the pipeline actually matched, carried
+ * alongside the final LyricsResult so the persistent store can anchor keys
+ * on the matched record (its duration is the tolerance anchor), not on the
+ * raw query. Internal only; never sent to clients.
+ */
+export interface MatchedTrack {
+  candidate: TrackCandidate
+  /** Canonical provider track title (result trackName for fallback providers). */
+  trackName: string
+  artistName: string
+  /** Matched record duration in seconds (observed query duration when the
+   *  provider supplies none, e.g. YouTube Music / Lyrics.ovh). */
+  durationSeconds: number
+}
+
 export interface TrackCandidate {
   title: string
   artist: string

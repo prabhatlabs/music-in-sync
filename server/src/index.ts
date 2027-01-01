@@ -4,10 +4,13 @@ import { RoomManager } from './rooms/RoomManager'
 import { createApp } from './app'
 import { getPort } from './config'
 import { createRoomStore } from './data'
+import { createLyricsService } from './lyrics/service'
+import { createLyricsStore } from './lyrics/postgresStore'
 
 const store = await createRoomStore()
 const rooms = new RoomManager(store)
-const app = createApp(rooms, store.kind)
+const lyrics = createLyricsService({ store: createLyricsStore() })
+const app = createApp(rooms, store.kind, lyrics)
 
 setInterval(() => {
   void rooms.tick()

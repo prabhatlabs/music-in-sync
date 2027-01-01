@@ -8,12 +8,14 @@
     "start": "bun --env-file=../.env src/index.ts",
     "build": "bun build src/index.ts --target bun --outdir dist",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "bun --env-file=../.env src/db/migrate.ts",
     "test": "bun --env-file=../.env test"
   },
   "dependencies": {
     "@hono/bun": "^1.0.3",
     "@music-in-sync/shared": "workspace:*",
     "hono": "^5.0.6",
+    "postgres": "^4.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

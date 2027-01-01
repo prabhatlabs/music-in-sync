@@ -125,6 +125,10 @@ export const PLAYER = {
 /** Server-side lyrics lookup caching, throttling, and provider timeouts. */
 export const LYRICS = {
   syncDurationToleranceS: 2,
+  /** Duration window pre-expanded into DB lookup keys for plain/instrumental
+   *  results. Mirrors the 30s cap on the plain/instrumental ranking penalty
+   *  in matching (synced results use syncDurationToleranceS instead). */
+  plainDurationWindowS: 30,
   requestGapMs: 250,
   resultTtlMs: 12 * 60 * 60 * 1000,
   notFoundTtlMs: 10 * 60 * 1000,

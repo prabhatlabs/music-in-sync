@@ -179,6 +179,20 @@ function searchTokens(value: string): string[] {
   )
 }
 
+/**
+ * Canonical key form of a title/artist for persistent-store lookups: the
+ * same cleaning + tokenization the matcher uses, joined deterministically.
+ * Falls back to collapsed lowercase text when no letters/digits remain.
+ * Used for both stored keys and read probes so they always agree.
+ */
+export function normalizeTitleKey(value: string): string {
+  return searchTokens(cleanTitle(value)).join(' ') || collapseWhitespace(value).toLowerCase()
+}
+
+export function normalizeArtistKey(value: string): string {
+  return searchTokens(cleanArtist(value)).join(' ') || collapseWhitespace(value).toLowerCase()
+}
+
 function editDistance(a: string, b: string): number {
   let previous: number[] = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {

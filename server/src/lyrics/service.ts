@@ -11,7 +11,8 @@ import {
   type SelectedPlain,
   type SelectedSynced,
 } from './matching'
-import type { LrclibRecord, LyricsLookup, TrackCandidate } from './types'
+import type { LyricsStoreLike } from './store'
+import type { LrclibRecord, LyricsLookup, MatchedTrack, TrackCandidate } from './types'
 import { YouTubeLyricsClient, type YouTubeLyricsResult } from './youtube'
 
 export interface LrclibClientLike {
@@ -46,6 +47,12 @@ export interface LyricsServiceOptions {
   jiosaavn?: JioSaavnClientLike | null
   /** Set to null to disable the plain-text fallback (useful in tests). */
   ovh?: PlainLyricsClientLike | null
+  /**
+   * Persistent lyrics store checked before the upstream chain and written
+   * with matched end results. Null/undefined disables it (in-memory cache
+   * only, as before); production wiring passes a Postgres/memory store.
+   */
+  store?: LyricsStoreLike | null
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   random?: () => number
@@ -80,6 +87,20 @@ function plainResult(selection: SelectedPlain): LyricsResult {
     trackName: selection.record.trackName,
     artistName: selection.record.artistName,
     plainLyrics: selection.plainLyrics,
+  }
+}
+
+interface Resolution {
+  result: LyricsResult
+  matched: MatchedTrack | null
+}
+
+function lrclibMatched(candidate: TrackCandidate, record: LrclibRecord): MatchedTrack {
+  return {
+    candidate,
+    trackName: record.trackName,
+    artistName: record.artistName,
+    durationSeconds: record.duration,
   }
 }
 
@@ -119,6 +140,7 @@ export class LyricsService implements LyricsServiceLike {
   private readonly youtube: YouTubeLyricsClientLike | null
   private readonly jiosaavn: JioSaavnClientLike | null
   private readonly ovh: PlainLyricsClientLike | null
+  private readonly store: LyricsStoreLike | null
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
   private readonly random: () => number
@@ -138,6 +160,7 @@ export class LyricsService implements LyricsServiceLike {
     this.youtube = options.youtube === undefined ? new YouTubeLyricsClient() : options.youtube
     this.jiosaavn = options.jiosaavn === undefined ? new JioSaavnClient() : options.jiosaavn
     this.ovh = options.ovh === undefined ? new LyricsOvhClient() : options.ovh
+    this.store = options.store ?? null
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     this.random = options.random ?? Math.random
@@ -155,7 +178,8 @@ export class LyricsService implements LyricsServiceLike {
     const pending = this.inflight.get(key)
     if (pending) return pending
 
-    const task = this.resolve(query)
+    const candidates = buildTrackCandidates(query.title, query.artist)
+    const task = this.resolveWithStore(query, candidates)
       .then((result) => {
         this.writeCache(key, result)
         return result
@@ -168,10 +192,53 @@ export class LyricsService implements LyricsServiceLike {
     return task
   }
 
-  private async resolve(query: LyricsLookup): Promise<LyricsResult> {
-    const candidates = buildTrackCandidates(query.title, query.artist)
-    let plainFallback: LyricsResult | null = null
-    let instrumentalFallback: LyricsResult | null = null
+  /**
+   * Store-aware resolution: persistent store hit/miss short-circuits the
+   * upstream chain; otherwise the pipeline resolves and only its matched
+   * end result (or a not-found) is written through. Store failures are
+   * soft — logged and treated as a miss so lyrics still resolve upstream.
+   * Upstream errors propagate unwritten, exactly as before.
+   */
+  private async resolveWithStore(
+    query: LyricsLookup,
+    candidates: TrackCandidate[],
+  ): Promise<LyricsResult> {
+    if (this.store) {
+      try {
+        const stored = await this.store.get(query, candidates)
+        if (stored.outcome === 'hit') return stored.result
+        if (stored.outcome === 'miss') return { status: 'not-found' }
+      } catch (error) {
+        console.warn(
+          '[lyrics-store] lookup failed, falling back to upstream:',
+          error instanceof Error ? error.message : error,
+        )
+      }
+    }
+
+    const resolution = await this.resolve(query, candidates)
+
+    if (this.store) {
+      try {
+        if (resolution.matched && resolution.result.status !== 'not-found') {
+          await this.store.put(query, resolution.matched, resolution.result)
+        } else if (resolution.result.status === 'not-found') {
+          await this.store.putNotFound(query)
+        }
+      } catch (error) {
+        console.warn(
+          '[lyrics-store] write failed:',
+          error instanceof Error ? error.message : error,
+        )
+      }
+    }
+
+    return resolution.result
+  }
+
+  private async resolve(query: LyricsLookup, candidates: TrackCandidate[]): Promise<Resolution> {
+    let plainFallback: Resolution | null = null
+    let instrumentalFallback: Resolution | null = null
     const searchCandidates: TrackCandidate[] = []
 
     // The signature endpoint is the most precise lookup. If it only returns
@@ -198,10 +265,23 @@ export class LyricsService implements LyricsServiceLike {
       }
 
       const selection = selectBestRecords([record], candidate, query.duration)
-      if (selection.synced) return syncedResult(selection.synced)
-      if (!plainFallback && selection.plain) plainFallback = plainResult(selection.plain)
+      if (selection.synced) {
+        return {
+          result: syncedResult(selection.synced),
+          matched: lrclibMatched(candidate, selection.synced.record),
+        }
+      }
+      if (!plainFallback && selection.plain) {
+        plainFallback = {
+          result: plainResult(selection.plain),
+          matched: lrclibMatched(candidate, selection.plain.record),
+        }
+      }
       if (!instrumentalFallback && selection.instrumental) {
-        instrumentalFallback = instrumentalResult(selection.instrumental)
+        instrumentalFallback = {
+          result: instrumentalResult(selection.instrumental),
+          matched: lrclibMatched(candidate, selection.instrumental),
+        }
       }
       if (!selection.instrumental) searchCandidates.push(candidate)
     }
@@ -223,16 +303,29 @@ export class LyricsService implements LyricsServiceLike {
       }
 
       const selection = selectBestRecords(records, candidate, query.duration)
-      if (selection.synced) return syncedResult(selection.synced)
-      if (!plainFallback && selection.plain) plainFallback = plainResult(selection.plain)
+      if (selection.synced) {
+        return {
+          result: syncedResult(selection.synced),
+          matched: lrclibMatched(candidate, selection.synced.record),
+        }
+      }
+      if (!plainFallback && selection.plain) {
+        plainFallback = {
+          result: plainResult(selection.plain),
+          matched: lrclibMatched(candidate, selection.plain.record),
+        }
+      }
       if (!instrumentalFallback && selection.instrumental) {
-        instrumentalFallback = instrumentalResult(selection.instrumental)
+        instrumentalFallback = {
+          result: instrumentalResult(selection.instrumental),
+          matched: lrclibMatched(candidate, selection.instrumental),
+        }
       }
     }
 
     const primary = candidates[0]
-    let youtubeSynced: LyricsResult | null = null
-    let youtubePlain: LyricsResult | null = null
+    let youtubeSynced: Resolution | null = null
+    let youtubePlain: Resolution | null = null
 
     // YouTube Music is a best-effort fallback tied to the exact playing
     // video. Failures never break a usable LRCLIB result or the final
@@ -240,24 +333,36 @@ export class LyricsService implements LyricsServiceLike {
     if (primary && query.videoId && this.youtube && !instrumentalFallback) {
       try {
         const youtube = await this.youtube.getLyrics(query.videoId)
+        const youtubeMatched: MatchedTrack = {
+          candidate: primary,
+          trackName: primary.title,
+          artistName: primary.artist,
+          durationSeconds: query.duration,
+        }
         if (youtube?.syncedLines && youtube.syncedLines.length > 0) {
           youtubeSynced = {
-            status: 'found',
-            kind: 'synced',
-            source: 'youtube',
-            trackName: primary.title,
-            artistName: primary.artist,
-            syncedLines: youtube.syncedLines,
-            plainLyrics: youtube.plainLyrics,
+            result: {
+              status: 'found',
+              kind: 'synced',
+              source: 'youtube',
+              trackName: primary.title,
+              artistName: primary.artist,
+              syncedLines: youtube.syncedLines,
+              plainLyrics: youtube.plainLyrics,
+            },
+            matched: youtubeMatched,
           }
         } else if (youtube?.plainLyrics) {
           youtubePlain = {
-            status: 'found',
-            kind: 'plain',
-            source: 'youtube',
-            trackName: primary.title,
-            artistName: primary.artist,
-            plainLyrics: youtube.plainLyrics,
+            result: {
+              status: 'found',
+              kind: 'plain',
+              source: 'youtube',
+              trackName: primary.title,
+              artistName: primary.artist,
+              plainLyrics: youtube.plainLyrics,
+            },
+            matched: youtubeMatched,
           }
         }
       } catch (error) {
@@ -278,13 +383,13 @@ export class LyricsService implements LyricsServiceLike {
     // An LRCLIB plain result in Latin script already satisfies that tier,
     // so the remaining providers are only consulted when it is missing or
     // in another script (e.g. Devanagari), which they may beat.
-    if (plainFallback && isLatinLyrics(plainLyricsOf(plainFallback))) {
+    if (plainFallback && isLatinLyrics(plainLyricsOf(plainFallback.result))) {
       return plainFallback
     }
 
     // JioSaavn is a plain-only fallback whose failures never break the
     // remaining providers.
-    let jiosaavnPlain: LyricsResult | null = null
+    let jiosaavnPlain: Resolution | null = null
     if (this.jiosaavn) {
       for (const candidate of candidates) {
         let jioSaavn: JioSaavnLyricsResult | null
@@ -299,32 +404,49 @@ export class LyricsService implements LyricsServiceLike {
         }
         if (jioSaavn?.plainLyrics) {
           jiosaavnPlain = {
-            status: 'found',
-            kind: 'plain',
-            source: 'jiosaavn',
-            trackName: jioSaavn.trackName,
-            artistName: jioSaavn.artistName,
-            plainLyrics: jioSaavn.plainLyrics,
+            result: {
+              status: 'found',
+              kind: 'plain',
+              source: 'jiosaavn',
+              trackName: jioSaavn.trackName,
+              artistName: jioSaavn.artistName,
+              plainLyrics: jioSaavn.plainLyrics,
+            },
+            matched: {
+              candidate,
+              trackName: jioSaavn.trackName,
+              artistName: jioSaavn.artistName,
+              durationSeconds:
+                jioSaavn.duration && jioSaavn.duration > 0 ? jioSaavn.duration : query.duration,
+            },
           }
           break
         }
       }
     }
-    if (jiosaavnPlain && isLatinLyrics(plainLyricsOf(jiosaavnPlain))) return jiosaavnPlain
-    if (youtubePlain && isLatinLyrics(plainLyricsOf(youtubePlain))) return youtubePlain
+    if (jiosaavnPlain && isLatinLyrics(plainLyricsOf(jiosaavnPlain.result))) return jiosaavnPlain
+    if (youtubePlain && isLatinLyrics(plainLyricsOf(youtubePlain.result))) return youtubePlain
 
-    let ovhPlain: LyricsResult | null = null
+    let ovhPlain: Resolution | null = null
     if (primary && this.ovh) {
       try {
         const plainLyrics = await this.ovh.getPlain(primary.artist, primary.title)
         if (plainLyrics) {
           ovhPlain = {
-            status: 'found',
-            kind: 'plain',
-            source: 'lyrics.ovh',
-            trackName: primary.title,
-            artistName: primary.artist,
-            plainLyrics,
+            result: {
+              status: 'found',
+              kind: 'plain',
+              source: 'lyrics.ovh',
+              trackName: primary.title,
+              artistName: primary.artist,
+              plainLyrics,
+            },
+            matched: {
+              candidate: primary,
+              trackName: primary.title,
+              artistName: primary.artist,
+              durationSeconds: query.duration,
+            },
           }
         }
       } catch (error) {
@@ -334,10 +456,15 @@ export class LyricsService implements LyricsServiceLike {
         )
       }
     }
-    if (ovhPlain && isLatinLyrics(plainLyricsOf(ovhPlain))) return ovhPlain
+    if (ovhPlain && isLatinLyrics(plainLyricsOf(ovhPlain.result))) return ovhPlain
 
     // No Latin-script plain lyrics: fall back in provider order.
-    return plainFallback ?? jiosaavnPlain ?? youtubePlain ?? ovhPlain ?? { status: 'not-found' }
+    return (
+      plainFallback ??
+      jiosaavnPlain ??
+      youtubePlain ??
+      ovhPlain ?? { result: { status: 'not-found' }, matched: null }
+    )
   }
 
   /**

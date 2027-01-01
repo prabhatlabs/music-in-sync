@@ -20,6 +20,8 @@ export interface JioSaavnLyricsResult {
   trackName: string
   artistName: string
   plainLyrics: string
+  /** Hit duration in seconds (0 when the search payload omitted it). */
+  duration?: number
 }
 
 export interface JioSaavnClientOptions {
@@ -247,7 +249,7 @@ export class JioSaavnClient {
         if (!html) continue
         const plainLyrics = extractJioSaavnLyrics(html)
         if (plainLyrics) {
-          return { trackName: hit.title, artistName: hit.artistName, plainLyrics }
+          return { trackName: hit.title, artistName: hit.artistName, plainLyrics, duration: hit.duration }
         }
       }
     }

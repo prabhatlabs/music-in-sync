@@ -2,6 +2,15 @@ export function getPort(): number {
   return Number(process.env.PORT ?? 3000)
 }
 
+/**
+ * Postgres connection string for the persistent lyrics store (Neon).
+ * Reads DB (this project's env key), falling back to DATABASE_URL.
+ * Returns null when unset, which makes the lyrics store fall back to memory.
+ */
+export function getDatabaseUrl(): string | null {
+  return process.env.DB?.trim() || process.env.DATABASE_URL?.trim() || null
+}
+
 export type RedisConfig =
   | { url: string }
   | {
