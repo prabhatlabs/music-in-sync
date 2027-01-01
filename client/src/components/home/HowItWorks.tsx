@@ -1,5 +1,6 @@
 import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { Link2, Music2, Users } from 'lucide-react'
+import { Switch } from '../ui/switch'
 
 const STEPS = [
   {
@@ -18,7 +19,7 @@ const STEPS = [
         </div>
         <div className="flex items-center justify-between rounded-lg bg-muted/80 px-3 py-2 text-sm">
           <span>Allow all to control</span>
-          <span className="h-5 w-9 rounded-full bg-primary" />
+          <Switch checked={true} />
         </div>
       </div>
     ),
@@ -46,16 +47,19 @@ const STEPS = [
     mock: (
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <div className="size-12 rounded-lg bg-linear-to-br from-primary/70 to-secondary" />
+          <div className="flex size-12 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Music2 className="size-5" />
+          </div>
           <div>
-            <p className="text-sm font-medium">Same song, same second</p>
-            <p className="text-xs text-muted-foreground">Playback clock stays shared</p>
+            <p className="text-sm font-medium">Night Drive</p>
+            <p className="text-xs text-muted-foreground">Shared room · added by you</p>
           </div>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
           <div className="h-full w-3/5 rounded-full bg-primary" />
         </div>
-        <p className="text-sm text-muted-foreground">The active lyric line follows the room.</p>
+        <p className="text-center text-lg font-medium">The line in the middle stays lit</p>
+        <p className="text-center text-sm text-muted-foreground">Seek once, everyone follows</p>
       </div>
     ),
   },
@@ -86,7 +90,7 @@ export default function HowItWorks() {
                   {item.mock}
                 </div>
                 <div>
-                  <p className="font-mono text-sm tracking-[0.25em] text-muted-foreground">{item.step}</p>
+                  <p className="font-mono text-lg tracking-[0.25em] text-muted-foreground">{item.step}</p>
                   <h3 className="mt-2 font-heading text-2xl font-semibold tracking-tight md:text-3xl">
                     {item.title}
                   </h3>

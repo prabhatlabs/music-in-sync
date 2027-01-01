@@ -23,7 +23,7 @@ const FEATURES = [
   {
     step: '/ 4 /',
     title: 'Audio-only mode',
-    body: 'Switch from video to album art and lyrics when you want a quieter player. The track keeps playing in the same room.',
+    body: 'Switch from video to a lyrics stage when you want a quieter player. The track keeps playing in the same room.',
     icon: Headphones,
   },
   {
@@ -55,7 +55,7 @@ export default function HomeFeatures() {
                   </h3>
                   <p className="mt-2 max-w-2xl text-muted-foreground">{feature.body}</p>
                 </div>
-                <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary md:size-14">
+                <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground md:size-14">
                   <Icon className="size-6" />
                 </div>
               </article>
