@@ -487,12 +487,33 @@
   opacity: 1;
 }
 
+.lyrics-card-clip {
+  overflow: hidden;
+}
+
+.lyrics-card-slot[data-open='true'] .lyrics-card-clip {
+  overflow: visible;
+}
+
 .video-stage-layer[data-shown='false'] {
   opacity: 0;
 }
 
 .landing-page {
   overflow-x: clip;
+}
+
+.room-page {
+  overflow: visible;
+}
+
+.room-card {
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 40px color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+
+.now-playing-title {
+  transition: opacity 280ms ease;
 }
 
 .landing-hero {
@@ -628,7 +649,8 @@ html {
   .player-stage,
   .audio-lyrics-motion,
   .lyrics-card-slot,
-  .video-stage-layer {
+  .video-stage-layer,
+  .now-playing-title {
     transition: none;
   }
 }

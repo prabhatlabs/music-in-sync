@@ -29,7 +29,7 @@ function AudioOnlyView({ song, canControl, shown }: AudioOnlyViewProps) {
   const open = useDialogStore((s) => s.open)
 
   return (
-    <div className="relative z-10 flex h-full w-full flex-col overflow-hidden rounded-t-xl">
+    <div className="relative z-10 flex h-full w-full flex-col overflow-hidden rounded-t-2xl">
       <div
         className="audio-lyrics-motion flex min-h-0 flex-1 flex-col px-2 py-3 md:px-3 md:py-4"
         data-shown={shown ? 'true' : 'false'}
@@ -131,7 +131,7 @@ export function VideoSection() {
     <div
       ref={stageRef}
       className={cn(
-        'player-stage relative isolate w-full rounded-t-xl',
+        'player-stage relative isolate w-full rounded-t-2xl',
         stageHeight == null && (audioOnly ? 'h-[62svh]' : 'aspect-video'),
       )}
       style={stageHeight != null ? { height: stageHeight } : undefined}
@@ -152,7 +152,7 @@ export function VideoSection() {
           className={
             audioOnly
               ? 'pointer-events-none fixed -left-[10000px] top-0 size-50 opacity-0'
-              : 'video-stage-layer relative z-10 h-full w-full overflow-hidden rounded-t-xl'
+              : 'video-stage-layer relative z-10 h-full w-full overflow-hidden rounded-t-2xl'
           }
           data-shown={audioOnly ? undefined : 'true'}
           aria-hidden={audioOnly || undefined}
@@ -161,7 +161,7 @@ export function VideoSection() {
         </div>
       ) : (
         !audioOnly && (
-          <div className="video-stage-layer relative z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-xl bg-linear-to-b from-60% from-secondary/40 text-center text-muted-foreground">
+          <div className="video-stage-layer relative z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-2xl bg-linear-to-b from-60% from-secondary/40 text-center text-muted-foreground">
             <Music2 className="size-10 opacity-40" />
             <p className="text-sm">Add a song to start playing together</p>
             <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>
@@ -188,7 +188,7 @@ export function VideoSection() {
       )}
 
       {videoId && !unlocked && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-xl bg-black/75 p-6 text-center backdrop-blur-sm">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-2xl bg-black/75 p-6 text-center backdrop-blur-sm">
           <Volume2 className="size-10 text-white" />
           <div className="max-w-sm space-y-1">
             <p className="text-lg font-semibold text-white">Tap to enable audio</p>
@@ -205,7 +205,7 @@ export function VideoSection() {
       )}
 
       {videoId && unlocked && embedBlocked && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-xl bg-black/85 p-6 text-center">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-t-2xl bg-black/85 p-6 text-center">
           <p className="max-w-sm text-sm text-white/90">
             This video can&apos;t be embedded in the player. Open it on YouTube Music or skip to
             the next song.

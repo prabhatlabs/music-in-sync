@@ -1,4 +1,4 @@
-import { PLAYER } from '@music-in-sync/shared'
+import { PLAYER, type Song } from '@music-in-sync/shared'
 import { useEffect } from 'react'
 import { CoverImage } from '@/components/player/CoverImage'
 import { usePlayerStore } from '@/stores/playerStore'
@@ -7,6 +7,27 @@ import { Badge } from '@/components/ui/badge'
 import { formatTime } from '@/lib/format'
 import { Slider } from '@/components/ui/slider'
 import { Music2 } from 'lucide-react'
+
+const UPCOMING_WINDOW_S = 80
+const UPCOMING_SLOT_S = 20
+
+function nextQueueSong(
+  playlist: Song[],
+  currentSongId: string | null,
+  loopQueue: boolean,
+): Song | null {
+  if (!currentSongId || playlist.length === 0) return null
+  const index = playlist.findIndex((song) => song.id === currentSongId)
+  if (index < 0) return null
+  const next = playlist[index + 1] ?? (loopQueue ? playlist[0] : undefined)
+  if (!next || next.id === currentSongId) return null
+  return next
+}
+
+function shouldShowUpcoming(remainingS: number): boolean {
+  if (!(remainingS > 0) || remainingS > UPCOMING_WINDOW_S) return false
+  return Math.ceil(remainingS / UPCOMING_SLOT_S) % 2 === 0
+}
 
 export function TrackInfoSection() {
   const room = useRoomStore((s) => s.room)
@@ -41,31 +62,43 @@ export function TrackInfoSection() {
   const currentSong = room.playlist.find((s) => s.id === playback.songId) ?? null
   const inSync = drift < PLAYER.displayDriftThresholdS
   const displayTime = isScrubbing ? scrubTime : currentTime
+  const remainingS = duration > 0 ? duration - displayTime : 0
+  const upcomingSong = nextQueueSong(room.playlist, playback.songId, room.loopQueue)
+  const showUpcoming = Boolean(upcomingSong && shouldShowUpcoming(remainingS))
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           {currentSong && currentSong.thumbnail.length > 0 ? (
             <CoverImage
               thumbnails={currentSong.thumbnail}
               size="sm"
               alt=""
-              className="size-10 shrink-0 rounded object-cover"
+              className="size-12 shrink-0 rounded-xl object-cover shadow-sm"
             />
           ) : (
-            <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted">
               <Music2 className="size-4 text-muted-foreground" />
             </div>
           )}
           <div className="min-w-0">
-            <h2 className="truncate font-heading text-lg font-semibold">
-              {currentSong?.title ?? 'Nothing playing'}
+            <p className="landing-eyebrow">
+              <span className="landing-eyebrow-dot" />
+              {showUpcoming ? 'Up next' : currentSong ? 'Now playing' : 'Room player'}
+            </p>
+            <h2
+              className="now-playing-title mt-1 truncate font-heading text-lg font-semibold tracking-tight md:text-xl"
+              title={showUpcoming ? upcomingSong?.title : currentSong?.title}
+            >
+              {showUpcoming ? upcomingSong?.title : (currentSong?.title ?? 'Nothing playing')}
             </h2>
-            <p className="truncate text-sm text-muted-foreground">
-              {currentSong
-                ? `${currentSong.artist}${currentSong.addedBy ? ` · added by ${currentSong.addedBy}` : ''}`
-                : 'Search or paste a link to queue the first track.'}
+            <p className="min-h-5 truncate text-sm text-muted-foreground">
+              {showUpcoming
+                ? null
+                : currentSong
+                  ? `${currentSong.artist}${currentSong.addedBy ? ` · added by ${currentSong.addedBy}` : ''}`
+                  : 'Search or paste a link to queue the first track.'}
             </p>
           </div>
         </div>

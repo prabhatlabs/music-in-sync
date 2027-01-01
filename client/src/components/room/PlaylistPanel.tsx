@@ -32,7 +32,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   if (playlist.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center bg-muted p-2 rounded-xl">
+      <div className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl bg-muted/80 p-4 py-12 text-center ring-1 ring-foreground/5">
         <p className="text-sm text-muted-foreground">
           The queue is empty. Search or paste a YouTube Music link to start.
         </p>
@@ -46,7 +46,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
 
   return (
     <ScrollArea className={scrollAreaClassName}>
-      <ol className="space-y-1 bg-muted p-1 rounded-xl">
+      <ol className="space-y-1.5 rounded-2xl bg-muted/70 p-1.5 ring-1 ring-foreground/5">
         {playlist.map((song, index) => {
           const isCurrent = song.id === currentSongId
           return (
@@ -61,16 +61,17 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
                 setDraggedIndex(null)
               }}
               onDragEnd={() => setDraggedIndex(null)}
-              className={`group flex items-center gap-1 lg:gap-2 rounded-lg border p-1 transition-colors ${
+              className={`group flex items-center gap-1 rounded-xl p-1.5 transition-colors lg:gap-2 ${
                 isCurrent
-                  ? 'border-primary/40 bg-primary/10'
-                  : 'border-transparent hover:bg-accent'
+                  ? 'bg-background shadow-sm ring-1 ring-foreground/10'
+                  : 'hover:bg-background/70'
               }`}
             >
+              <span className="w-4 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>
               <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground/60" />
               <button
                 type="button"
-                className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 aria-label={
                   isCurrent ? `Restart ${song.title}` : `Play ${song.title} now`
                 }
@@ -83,7 +84,7 @@ export function QueueList({ scrollAreaClassName = 'h-fit' }: QueueListProps) {
                   size="sm"
                   alt=""
                   draggable={false}
-                  className={`size-10 rounded object-cover transition-opacity ${
+                  className={`size-10 rounded-lg object-cover transition-opacity ${
                     isCurrent ? 'opacity-35' : ''
                   }`}
                 />
@@ -148,12 +149,18 @@ export function PlaylistPanel() {
   const canControl = !room || room.controlMode === 'all' || room.hostId === clientId
 
   return (
-    <Card className="flex h-fit flex-col py-2 z-500">
-      <CardHeader className="flex items-center justify-between gap-2 space-y-0 pr-2">
-        <div className="flex items-center gap-2">
-          <ListMusic className="size-5 text-primary" />
-          <CardTitle className="font-heading">Queue</CardTitle>
-          <Badge variant="secondary">{playlistLength}</Badge>
+    <Card className="room-card flex max-h-[50dvh] flex-col overflow-hidden py-3">
+      <CardHeader className="flex shrink-0 items-center justify-between gap-2 space-y-0 pr-3">
+        <div className="min-w-0">
+          <p className="landing-eyebrow">
+            <span className="landing-eyebrow-dot" />
+            Shared queue
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <ListMusic className="size-5 text-primary" />
+            <CardTitle className="font-heading tracking-tight">Queue</CardTitle>
+            <Badge variant="secondary">{playlistLength}</Badge>
+          </div>
         </div>
         <Button size="sm" onClick={() => open('addSong')} disabled={!canControl}>
           <Plus className="size-4" />
@@ -161,8 +168,8 @@ export function PlaylistPanel() {
         </Button>
       </CardHeader>
 
-      <CardContent className="flex-1 overflow-hidden px-2">
-        <QueueList />
+      <CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden px-2">
+        <QueueList scrollAreaClassName="min-h-0 flex-1" />
       </CardContent>
     </Card>
   )

@@ -1,3 +1,4 @@
+import { MembersPanel } from '@/components/room/MembersPanel'
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
 import { Button } from '@/components/ui/button'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
@@ -12,6 +13,35 @@ import LyricsCard from './LyricsCard'
 import { useEffect, useState } from 'react'
 
 const MODE_TRANSITION_MS = 520
+
+function RoomStatusCard({
+  title,
+  body,
+  loading = false,
+  onBack,
+}: {
+  title: string
+  body: string
+  loading?: boolean
+  onBack: () => void
+}) {
+  return (
+    <main className="room-page flex flex-1 flex-col items-center justify-center px-4 py-10">
+      <div className="room-card w-full max-w-md bg-card p-6 text-center ring-1 ring-foreground/10">
+        {loading && <Loader2 className="mx-auto mb-4 size-8 animate-spin text-primary" />}
+        <p className="landing-eyebrow justify-center">
+          <span className="landing-eyebrow-dot" />
+          Room
+        </p>
+        <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{body}</p>
+        <Button className="mt-5" variant="ghost" onClick={onBack}>
+          Back to home
+        </Button>
+      </div>
+    </main>
+  )
+}
 
 export function RoomView() {
   const room = useRoomStore((s) => s.room)
@@ -53,35 +83,36 @@ export function RoomView() {
     return () => window.clearTimeout(timer)
   }, [audioOnly, reduceMotion])
 
+  function goHome() {
+    closeRoom()
+    navigate('/')
+  }
+
   if (terminalError) {
     return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-4 text-center">
-        <p className="text-lg font-medium">{terminalError}</p>
-        <Button variant="ghost" onClick={() => { closeRoom(); navigate('/') }}>
-          Back to home
-        </Button>
-      </main>
+      <RoomStatusCard
+        title="Could not stay in the room"
+        body={terminalError}
+        onBack={goHome}
+      />
     )
   }
 
   if (!room || !roomCode) {
     return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-4 text-center">
-        <Loader2 className="size-8 animate-spin text-primary" />
-        <p className="text-muted-foreground">
-          {status === 'disconnected' ? 'Reconnecting to room…' : 'Joining room…'}
-        </p>
-        <Button variant="ghost" onClick={() => { closeRoom(); navigate('/') }}>
-          Back to home
-        </Button>
-      </main>
+      <RoomStatusCard
+        title={status === 'disconnected' ? 'Reconnecting' : 'Joining room'}
+        body={status === 'disconnected' ? 'Reconnecting to room…' : 'Joining room…'}
+        loading
+        onBack={goHome}
+      />
     )
   }
 
   return (
-    <div className="flex-1 overflow-x-clip">
+    <div className="room-page flex-1">
       <main
-        className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-3 md:p-4 ${
+        className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-3 pb-10 md:gap-5 md:p-5 md:pb-12 ${
           queuePanelOpen ? 'lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]' : ''
         }`}
       >
@@ -89,10 +120,10 @@ export function RoomView() {
           <PlayerCard />
           {lyricsCardMounted && (
             <div
-              className="lyrics-card-slot mt-3 md:mt-4"
+              className="lyrics-card-slot mt-4"
               data-open={lyricsCardOpen ? 'true' : 'false'}
             >
-              <div className="min-h-0 overflow-hidden">
+              <div className="lyrics-card-clip min-h-0">
                 <LyricsCard />
               </div>
             </div>
@@ -100,8 +131,9 @@ export function RoomView() {
         </div>
 
         {queuePanelOpen && (
-          <div className="hidden lg:block">
+          <div className="hidden lg:flex lg:flex-col lg:gap-4 z-500">
             <PlaylistPanel />
+            <MembersPanel />
           </div>
         )}
       </main>

@@ -24,10 +24,10 @@ export default function LyricsCard() {
   const source = result && result.status !== 'not-found' ? result.source : null
 
   return (
-    <Card className="p-2 md:p-4 gap-2 md:gap-4 ">
+    <Card className="room-card gap-3 p-3 md:gap-4 md:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="font-heading lg:text-lg font-semibold">Lyrics</h2>
+          <h2 className="font-heading text-lg font-semibold tracking-tight">Lyrics</h2>
           {result && result.status === 'found' && (
             <p className="truncate text-xs text-muted-foreground">
               {result.trackName} · {result.artistName}
@@ -54,7 +54,7 @@ export default function LyricsCard() {
       <div className="relative">
         <LyricsContent align="center" variant="card" />
         {source && (
-          <p className="text-right text-[10px] md:text-xs text-muted-foreground/50 absolute bottom-1 right-2">
+          <p className="absolute right-2 bottom-1 text-right text-[10px] text-muted-foreground/50 md:text-xs">
             Lyrics from {sourceName(source)}
           </p>
         )}

@@ -89,21 +89,21 @@ export function AppHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-card/90 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-2 md:px-4 py-2">
+    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2.5 md:px-5">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
               <Music2 className="size-5" />
             </div>
-            <div className=''>
-              <h1 className="font-heading text-lg font-bold leading-tight">Music in Sync</h1>
+            <div>
+              <h1 className="font-heading text-lg font-bold leading-tight tracking-tight">Music in Sync</h1>
               <p className="text-xs text-muted-foreground">Listen together, in real time</p>
             </div>
           </Link>
         </div>
 
-        <nav className="flex flex-wrap items-center gap-2">
+        <nav className="flex flex-wrap items-center gap-1.5 md:gap-2">
           {isHomeRoute && (
             <>
               <a
