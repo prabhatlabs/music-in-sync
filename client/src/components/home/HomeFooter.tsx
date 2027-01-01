@@ -9,7 +9,7 @@ export default function HomeFooter() {
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Music2 className="size-4" />
           </span>
-          <span className="font-heading font-semibold">Music in Sync</span>
+          <span className="font-heading font-semibold">Instep</span>
         </Link>
         <p>One shared queue. One shared play button. No accounts, just a room code.</p>
       </div>

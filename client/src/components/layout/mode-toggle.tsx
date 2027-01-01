@@ -1,4 +1,4 @@
-import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { useTheme } from '@/components/theme-provider'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -6,7 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useTheme } from '@/components/theme-provider'
+import { Check, Monitor, Moon, Sun } from 'lucide-react'
+import { useEffect } from 'react'
 
 const options = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -36,4 +37,39 @@ export function ModeToggle() {
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
+    const { setTheme, theme } = useTheme();
+
+    const handleToggle = () => {
+        if (theme === "light") {
+            setTheme("dark");
+        } else {
+            setTheme("light");
+        }
+    };
+
+    useEffect(() => {
+        const handleListener = (e: KeyboardEvent) => {
+            if (e.ctrlKey && e.key === "m") handleToggle();
+        };
+        addEventListener("keydown", handleListener);
+        return () => {
+            removeEventListener("keydown", handleListener);
+        };
+    }, [theme, handleToggle]);
+
+    return (
+        <Button
+            size={"icon-sm"}
+            variant={"outline"}
+            title="Ctrl + M"
+            className={className}
+            onClick={handleToggle}
+        >
+          <Sun className="size-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+          <Moon className="absolute size-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+        </Button>
+    );
 }

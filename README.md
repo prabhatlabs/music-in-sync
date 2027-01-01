@@ -1,4 +1,4 @@
-# Music in Sync
+# Instep
 
 A shared YouTube Music in-sync player: create a room, share the code, and everyone hears the same song at the same position. No accounts, no sessions, no login.
 

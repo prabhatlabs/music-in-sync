@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { ModeToggle } from '@/components/layout/mode-toggle'
+import { ModeToggle, ThemeToggle } from '@/components/layout/mode-toggle'
 import { useDialog } from '@/hooks/useDialog'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -93,12 +93,11 @@ export function AppHeader() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2.5 md:px-5">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-              <Music2 className="size-5" />
+            <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
+              <Music2 className="size-3.5" />
             </div>
             <div>
-              <h1 className="font-heading text-lg font-bold leading-tight tracking-tight">Music in Sync</h1>
-              <p className="text-xs text-muted-foreground">Listen together, in real time</p>
+              <h1 className="font-heading text-lg font-bold leading-tight tracking-tight">Instep</h1>
             </div>
           </Link>
         </div>
@@ -171,7 +170,7 @@ export function AppHeader() {
             </>
           )}
 
-          <ModeToggle />
+          <ThemeToggle />
 
           {showRoomActions && (
             <Button variant="destructive" size="icon-sm" onClick={leaveRoom} aria-label="Leave room">
