@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GripVertical, ListMusic, Plus, Trash2, X } from 'lucide-react'
+import { GripVertical, ListMusic, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { AudioVisualizer } from '@/components/player/AudioVisualizer'
 import { Badge } from '@/components/ui/badge'
