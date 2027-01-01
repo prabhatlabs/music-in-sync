@@ -238,7 +238,7 @@ export function SyncedLyrics({
           if (isScrollKey(event.key)) pauseAutoScroll()
         }}
         className={cn(
-          'lyrics-mask-y lyrics-scroll flex h-full w-full flex-col overflow-y-auto px-4 py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+          'lyrics-mask-y flex h-full w-full scrollbar-none flex-col overflow-y-auto px-4 py-28 outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
           start ? 'items-start' : 'items-center',
         )}
       >
@@ -273,8 +273,8 @@ export function SyncedLyrics({
               aria-current={active ? 'true' : undefined}
               onClick={() => seekToLine(line.timeMs)}
               className={cn(
-                'lyric-line relative block w-fit max-w-full rounded-md break-keep px-2 py-1 text-base leading-7 outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50',
-                start ? 'lyric-line-start text-left' : 'text-center',
+                'relative block w-fit max-w-full origin-center rounded-md break-keep px-2 py-1 text-base leading-7 will-change-[transform,opacity] outline-none hover:bg-background/50 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none motion-reduce:will-change-auto',
+                start ? 'origin-left text-left' : 'text-center',
                 active ? 'text-xl md:2xl lg:text-3xl' : 'md:lg lg:text-xl',
               )}
               style={{

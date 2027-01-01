@@ -1,3 +1,4 @@
+import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { Headphones, ListMusic, Mic2, Shield, Timer } from 'lucide-react'
 
 const FEATURES = [
@@ -35,13 +36,10 @@ const FEATURES = [
 
 export default function HomeFeatures() {
   return (
-    <section id="features" className="landing-section">
+    <section id="features" className="scroll-mt-[6.5rem] max-md:scroll-mt-32">
       <div className="mx-auto w-full max-w-6xl px-4 py-16 md:py-24">
-        <p className="landing-eyebrow">
-          <span className="landing-eyebrow-dot" />
-          What the room does
-        </p>
-        <h2 className="landing-section-title mt-4">Built for listening together</h2>
+        <LandingEyebrow>What the room does</LandingEyebrow>
+        <h2 className="mt-4 font-heading text-[clamp(2.2rem,7vw,4.6rem)] leading-[0.95] font-extrabold tracking-[-0.04em] uppercase">Built for listening together</h2>
         <div className="mt-12 space-y-8 md:space-y-10">
           {FEATURES.map((feature) => {
             const Icon = feature.icon

@@ -9,7 +9,7 @@ const QUEUE = [
 
 export default function HomePreview() {
   return (
-    <div className="landing-enter mx-auto w-full max-w-5xl px-4 pb-16 md:pb-24" style={{ animationDelay: '80ms' }}>
+    <div className="mx-auto w-full max-w-5xl animate-in fade-in slide-in-from-bottom-4 fill-mode-both px-4 pb-16 delay-[80ms] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none md:pb-24">
       <div
         className="overflow-hidden rounded-2xl bg-card shadow-lg ring-1 ring-foreground/10"
         aria-hidden="true"
@@ -38,7 +38,7 @@ export default function HomePreview() {
         <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:p-5">
           <div className="space-y-4">
             <div className="relative h-52 overflow-hidden rounded-xl bg-linear-to-br from-primary via-primary/85 to-rose-950 md:h-64">
-              <div className="absolute inset-0 landing-preview-glow" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgb(255_255_255_/_18%),transparent_42%),radial-gradient(circle_at_80%_80%,rgb(0_0_0_/_22%),transparent_46%)]" />
               <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/55 to-transparent px-4 pt-12 pb-4">
                 <div className="flex items-end justify-between gap-3">
                   <div>

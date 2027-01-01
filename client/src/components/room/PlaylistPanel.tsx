@@ -1,3 +1,4 @@
+import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { GripVertical, ListMusic, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { AudioVisualizer } from '@/components/player/AudioVisualizer'
@@ -149,13 +150,10 @@ export function PlaylistPanel() {
   const canControl = !room || room.controlMode === 'all' || room.hostId === clientId
 
   return (
-    <Card className="room-card flex max-h-[50dvh] flex-col overflow-hidden py-3">
+    <Card className="flex max-h-[50dvh] flex-col overflow-hidden rounded-[1.25rem] py-3 shadow-[0_18px_40px_color-mix(in_oklch,var(--foreground)_6%,transparent)]">
       <CardHeader className="flex shrink-0 items-center justify-between gap-2 space-y-0 pr-3">
         <div className="min-w-0">
-          <p className="landing-eyebrow">
-            <span className="landing-eyebrow-dot" />
-            Shared queue
-          </p>
+          <LandingEyebrow>Shared queue</LandingEyebrow>
           <div className="mt-2 flex items-center gap-2">
             <ListMusic className="size-5 text-primary" />
             <CardTitle className="font-heading tracking-tight">Queue</CardTitle>

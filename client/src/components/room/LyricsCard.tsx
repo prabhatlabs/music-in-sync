@@ -24,7 +24,7 @@ export default function LyricsCard() {
   const source = result && result.status !== 'not-found' ? result.source : null
 
   return (
-    <Card className="room-card gap-3 p-3 md:gap-4 md:p-5">
+    <Card className="gap-3 rounded-[1.25rem] p-3 shadow-[0_18px_40px_color-mix(in_oklch,var(--foreground)_6%,transparent)] md:gap-4 md:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-heading text-lg font-semibold tracking-tight">Lyrics</h2>

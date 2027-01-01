@@ -1,5 +1,6 @@
 import { PLAYER, type Song } from '@music-in-sync/shared'
 import { useEffect } from 'react'
+import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { CoverImage } from '@/components/player/CoverImage'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -83,12 +84,11 @@ export function TrackInfoSection() {
             </div>
           )}
           <div className="min-w-0">
-            <p className="landing-eyebrow">
-              <span className="landing-eyebrow-dot" />
+            <LandingEyebrow>
               {showUpcoming ? 'Up next' : currentSong ? 'Now playing' : 'Room player'}
-            </p>
+            </LandingEyebrow>
             <h2
-              className="now-playing-title mt-1 truncate font-heading text-lg font-semibold tracking-tight md:text-xl"
+              className="mt-1 truncate font-heading text-lg font-semibold tracking-tight md:text-xl"
               title={showUpcoming ? upcomingSong?.title : currentSong?.title}
             >
               {showUpcoming ? upcomingSong?.title : (currentSong?.title ?? 'Nothing playing')}

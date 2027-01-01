@@ -40,7 +40,7 @@ function AmbientThumbnail({ urls }: { urls: string[] }) {
   if (!url) return null
 
   return (
-    <div className="ambient-thumb-enter absolute inset-0">
+    <div className="absolute inset-0 animate-[ambient-fade-in_0.8s_ease-out_both] motion-reduce:animate-none">
       <img
         src={proxiedImage(url)}
         alt=""
@@ -83,7 +83,7 @@ export function AmbienceGlow({ palette, thumbnails, variant, playing, opacity }:
           the -inset-* distances above. */}
       <div className="ambient-mask-y absolute inset-0">
         <div className="ambient-mask-x absolute inset-0">
-          <div className={cn('absolute inset-10', playing && 'ambient-breathe')}>
+          <div className={cn('absolute inset-10', playing && 'animate-[ambient-breathe_10s_ease-in-out_infinite_alternate] will-change-transform motion-reduce:animate-none')}>
             <div
               className="absolute inset-0 scale-80 blur-3xl"
               style={{ background: `linear-gradient(0deg, ${stops})` }}

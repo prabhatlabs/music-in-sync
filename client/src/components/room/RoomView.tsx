@@ -1,6 +1,8 @@
+import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import { MembersPanel } from '@/components/room/MembersPanel'
 import { PlaylistPanel } from '@/components/room/PlaylistPanel'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useRoomStore } from '@/stores/roomStore'
@@ -26,13 +28,10 @@ function RoomStatusCard({
   onBack: () => void
 }) {
   return (
-    <main className="room-page flex flex-1 flex-col items-center justify-center px-4 py-10">
-      <div className="room-card w-full max-w-md bg-card p-6 text-center ring-1 ring-foreground/10">
+    <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md rounded-[1.25rem] bg-card p-6 text-center shadow-[0_18px_40px_color-mix(in_oklch,var(--foreground)_6%,transparent)] ring-1 ring-foreground/10">
         {loading && <Loader2 className="mx-auto mb-4 size-8 animate-spin text-primary" />}
-        <p className="landing-eyebrow justify-center">
-          <span className="landing-eyebrow-dot" />
-          Room
-        </p>
+        <LandingEyebrow className="justify-center">Room</LandingEyebrow>
         <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{body}</p>
         <Button className="mt-5" variant="ghost" onClick={onBack}>
@@ -110,7 +109,7 @@ export function RoomView() {
   }
 
   return (
-    <div className="room-page flex-1">
+    <div className="flex-1">
       <main
         className={`mx-auto grid max-w-7xl grid-cols-1 gap-4 p-3 pb-10 md:gap-5 md:p-5 md:pb-12 ${
           queuePanelOpen ? 'lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]' : ''
@@ -120,10 +119,12 @@ export function RoomView() {
           <PlayerCard />
           {lyricsCardMounted && (
             <div
-              className="lyrics-card-slot mt-4"
-              data-open={lyricsCardOpen ? 'true' : 'false'}
+              className={cn(
+                'mt-4 grid transition-[grid-template-rows,margin,opacity] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                lyricsCardOpen ? 'grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0',
+              )}
             >
-              <div className="lyrics-card-clip min-h-0">
+              <div className={cn('min-h-0', lyricsCardOpen ? 'overflow-visible' : 'overflow-hidden')}>
                 <LyricsCard />
               </div>
             </div>
@@ -131,7 +132,7 @@ export function RoomView() {
         </div>
 
         {queuePanelOpen && (
-          <div className="hidden lg:flex lg:flex-col lg:gap-4 z-500">
+          <div className="hidden lg:flex lg:flex-col lg:gap-4 z-50">
             <PlaylistPanel />
             <MembersPanel />
           </div>

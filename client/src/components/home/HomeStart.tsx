@@ -1,17 +1,16 @@
 import CreateRoomCard from '@/components/home/CreateRoomCard'
 import JoinRoomCard from '@/components/home/JoinRoomCard'
+import { LandingEyebrow } from '@/components/home/LandingEyebrow'
 import NameCard from '@/components/home/NameCard'
 
 export default function HomeStart() {
   return (
-    <section id="start" className="landing-section landing-band">
+    <section id="start" className="scroll-mt-[6.5rem] bg-[color-mix(in_oklch,var(--muted)_72%,var(--background))] max-md:scroll-mt-32">
       <div className="mx-auto w-full max-w-5xl px-4 py-16 md:py-24">
-        <p className="landing-eyebrow flex w-full items-center justify-center">
-          <span className="landing-eyebrow-dot" />
+        <LandingEyebrow dots="both" className="flex w-full justify-center">
           Start listening
-          <span className="landing-eyebrow-dot" />
-        </p>
-        <h2 className="landing-section-title mt-4 text-center">Open a room</h2>
+        </LandingEyebrow>
+        <h2 className="mt-4 text-center font-heading text-[clamp(2.2rem,7vw,4.6rem)] leading-[0.95] font-extrabold tracking-[-0.04em] uppercase">Open a room</h2>
         <p className="mx-auto mt-4 max-w-xl text-center text-muted-foreground">
           Pick a name for this browser, then create a room or join with a code.
         </p>

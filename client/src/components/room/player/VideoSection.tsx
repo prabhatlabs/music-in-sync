@@ -31,8 +31,12 @@ function AudioOnlyView({ song, canControl, shown }: AudioOnlyViewProps) {
   return (
     <div className="relative z-10 flex h-full w-full flex-col overflow-hidden rounded-t-2xl">
       <div
-        className="audio-lyrics-motion flex min-h-0 flex-1 flex-col px-2 py-3 md:px-3 md:py-4"
-        data-shown={shown ? 'true' : 'false'}
+        className={cn(
+          'flex min-h-0 flex-1 flex-col px-2 py-3 transition-[opacity,transform] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:px-3 md:py-4',
+          shown
+            ? 'translate-x-0 translate-y-0 opacity-100'
+            : 'translate-y-[1.15rem] opacity-0 md:translate-x-6 md:translate-y-0',
+        )}
       >
         {!song ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
@@ -131,7 +135,7 @@ export function VideoSection() {
     <div
       ref={stageRef}
       className={cn(
-        'player-stage relative isolate w-full rounded-t-2xl',
+        'relative isolate w-full rounded-t-2xl transition-[height] duration-[520ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
         stageHeight == null && (audioOnly ? 'h-[62svh]' : 'aspect-video'),
       )}
       style={stageHeight != null ? { height: stageHeight } : undefined}
@@ -152,7 +156,7 @@ export function VideoSection() {
           className={
             audioOnly
               ? 'pointer-events-none fixed -left-[10000px] top-0 size-50 opacity-0'
-              : 'video-stage-layer relative z-10 h-full w-full overflow-hidden rounded-t-2xl'
+              : 'relative z-10 h-full w-full overflow-hidden rounded-t-2xl transition-opacity duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
           }
           data-shown={audioOnly ? undefined : 'true'}
           aria-hidden={audioOnly || undefined}
@@ -161,7 +165,7 @@ export function VideoSection() {
         </div>
       ) : (
         !audioOnly && (
-          <div className="video-stage-layer relative z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-2xl bg-linear-to-b from-60% from-secondary/40 text-center text-muted-foreground">
+          <div className="relative z-10 flex h-full flex-col items-center justify-center gap-2 rounded-t-2xl bg-linear-to-b from-60% from-secondary/40 text-center text-muted-foreground transition-opacity duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
             <Music2 className="size-10 opacity-40" />
             <p className="text-sm">Add a song to start playing together</p>
             <Button size="sm" variant="secondary" onClick={() => open('addSong')} disabled={!canControl}>

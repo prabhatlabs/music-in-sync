@@ -121,7 +121,7 @@ export function LyricsContent({
       ) : (
         <div
           className={cn(
-            'lyrics-scroll w-full overflow-y-auto',
+            'w-full overflow-y-auto scrollbar-none',
             stage ? 'lyrics-mask-y h-full px-1 py-10' : 'max-h-80',
           )}
         >
